@@ -25,5 +25,20 @@ try{
   [IO.File]::WriteAllBytes("$file.sig",$sig)
   $descriptor=$tag+'|'+$hash+'|'+[Convert]::ToBase64String($sig)
   [IO.File]::WriteAllText((Join-Path $root 'release\Mipao-update.txt'),$descriptor,[Text.Encoding]::ASCII)
+  $archive=Join-Path $root 'release\Mipao-Windows.zip'
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $z=[IO.Compression.ZipFile]::OpenRead($archive)
+  try{
+    $entries=@($z.Entries | Where-Object FullName -ceq 'Mipao-Setup.exe')
+    if($entries.Count -ne 1){throw 'Expected one root-level installer'}
+    $stream=$entries[0].Open()
+    try{if((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $hash){throw 'Stale ZIP'}}finally{$stream.Dispose()}
+    $zipHash=(Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+  }finally{$z.Dispose()}
+  $zipMsg=[Text.Encoding]::ASCII.GetBytes("felix1919810/MipaoPet|$tag|Mipao-Windows.zip|$zipHash")
+  $zipSig=$rsa.SignData($zipMsg,'SHA256')
+  if(!$rsa.VerifyData($zipMsg,'SHA256',$zipSig)){throw 'ZIP signature failed'}
+  $zipDescriptor=$descriptor+'|'+$zipHash+'|'+[Convert]::ToBase64String($zipSig)
+  [IO.File]::WriteAllText((Join-Path $root 'release\Mipao-zip.txt'),$zipDescriptor,[Text.Encoding]::ASCII)
   Write-Host "$tag signed $hash"
 }finally{$rsa.Dispose()}

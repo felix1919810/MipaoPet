@@ -2,6 +2,7 @@
 using System.Net.Http;
 using System.Linq;
 using System.IO;
+using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Collections.Generic;
@@ -16,9 +17,47 @@ namespace Mipao {
 internal static class Updater {
     internal const string Repo="felix1919810/MipaoPet", Package="Mipao-Setup.exe";
     internal static readonly Version Current=Assembly.GetExecutingAssembly().GetName().Version;
-    static readonly HttpClient http=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
-        Timeout=TimeSpan.FromSeconds(65),MaxResponseContentBufferSize=32*1024*1024
-    };
+    internal const string Archive="Mipao-Windows.zip",ZipInfo="Mipao-zip.txt",Info="Mipao-update.txt";
+    const int MaxPackage=32*1024*1024;
+    static HttpClient NewClient(){
+        // The user can enable the Windows proxy after launching the pet.
+        return new HttpClient(new HttpClientHandler{
+            AllowAutoRedirect=false,UseCookies=false,UseProxy=true,Proxy=System.Net.WebRequest.GetSystemWebProxy(),
+            AutomaticDecompression=System.Net.DecompressionMethods.GZip|System.Net.DecompressionMethods.Deflate
+        }){Timeout=TimeSpan.FromSeconds(155),MaxResponseContentBufferSize=MaxPackage};
+    }
+    internal sealed class TransferError:IOException{
+        internal TransferError(string message):base(message){}
+    }
+    static bool Transport(Exception e){
+        return e is HttpRequestException||e is OperationCanceledException||e is IOException||
+            e is ObjectDisposedException||e is InvalidDataException||e is System.Net.WebException||
+            e is System.Net.Sockets.SocketException||e is System.Security.Authentication.AuthenticationException||
+            e is UriFormatException;
+    }
+    internal static string Reason(Exception e){
+        if(e is TransferError)return e.Message;
+        for(Exception p=e;p!=null;p=p.InnerException){
+            var w=p as System.Net.WebException;
+            if(w!=null){
+                switch(w.Status){
+                    case System.Net.WebExceptionStatus.NameResolutionFailure:return "DNS 解析失败";
+                    case System.Net.WebExceptionStatus.ProxyNameResolutionFailure:return "代理地址无法解析";
+                    case System.Net.WebExceptionStatus.SecureChannelFailure:
+                    case System.Net.WebExceptionStatus.TrustFailure:return "TLS 或证书验证失败";
+                    case System.Net.WebExceptionStatus.Timeout:return "请求超时";
+                }
+            }
+            if(p is OperationCanceledException)return "请求超时";
+            if(p is System.Security.Authentication.AuthenticationException)return "TLS 或证书验证失败";
+            var socket=p as System.Net.Sockets.SocketException;
+            if(socket!=null)return "网络连接失败（"+socket.SocketErrorCode+"）";
+        }
+        if(e is InvalidDataException||e is UriFormatException)return "文件格式、长度或跳转地址不符合要求";
+        if(e is UnauthorizedAccessException)return "无法写入安装目录，请检查权限";
+        if(e is IOException)return "文件读写失败（系统代码 "+(e.HResult&65535)+"）";
+        return "连接失败，请检查系统代理或网络";
+    }
     internal static Version Tag(string tag){
         if(tag==null||!Regex.IsMatch(tag,@"\Av(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\z"))throw new InvalidDataException();
         Version v=new Version(tag.Substring(1)+".0");
@@ -34,7 +73,7 @@ internal static class Updater {
     }
     internal static string Url(int route,string tag,string asset){
         if(route<1||route>=Prefix.Length)throw new InvalidDataException();
-        if(asset!=Package&&asset!=Package+".sig"&&asset!="Mipao-update.txt")throw new InvalidDataException();
+        if(asset!=Package&&asset!=Package+".sig"&&asset!=Info&&asset!=ZipInfo&&asset!=Archive)throw new InvalidDataException();
         if(tag!=null)Tag(tag);
         return Prefix[route]+Root+(tag==null?"latest/download/":"download/"+tag+"/")+asset;
     }
@@ -55,38 +94,49 @@ internal static class Updater {
         }
         throw new InvalidDataException();
     }
-    static async Task<byte[]> Get(int route,string url,int max){
-        Uri uri=new Uri(url);
-        using(var limit=new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(max>1500000?60:15))){
-            for(int i=0;i<5;i++){
-                using(var req=new HttpRequestMessage(HttpMethod.Get,uri)){
-                    req.Headers.UserAgent.ParseAdd("MipaoPet/"+Current.ToString(3));
-                    req.Headers.CacheControl=new System.Net.Http.Headers.CacheControlHeaderValue{NoCache=true};
-                    using(var r=await http.SendAsync(req,HttpCompletionOption.ResponseHeadersRead,limit.Token).ConfigureAwait(false)){
-                        int code=(int)r.StatusCode;
-                        if(code==301||code==302||code==303||code==307||code==308){
-                            uri=Redirect(route,uri,r.Headers.Location);continue;
-                        }
-                        if(code!=200)throw new HttpRequestException("HTTP "+code);
-                        if(r.Content.Headers.ContentLength>max)throw new InvalidDataException();
-                        using(var input=await r.Content.ReadAsStreamAsync().ConfigureAwait(false))
-                        using(var cancel=limit.Token.Register(()=>input.Dispose()))
-                        using(var output=new MemoryStream()){
-                            var buf=new byte[32768];int n;
-                            while((n=await input.ReadAsync(buf,0,buf.Length,limit.Token).ConfigureAwait(false))>0){
-                                if(output.Length+n>max)throw new InvalidDataException();
-                                output.Write(buf,0,n);
+    internal static async Task<byte[]> Get(HttpClient client,int route,string url,int max,Action<string> progress){
+        var uri=new Uri(url);int seconds=max>1500000?150:30;
+        using(var limit=new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(seconds))){
+            try{
+                for(int i=0;i<6;i++){
+                    using(var req=new HttpRequestMessage(HttpMethod.Get,uri)){
+                        req.Headers.UserAgent.ParseAdd("MipaoPet/"+Current.ToString(3));
+                        req.Headers.CacheControl=new System.Net.Http.Headers.CacheControlHeaderValue{NoCache=true};
+                        using(var r=await client.SendAsync(req,HttpCompletionOption.ResponseHeadersRead,limit.Token).ConfigureAwait(false)){
+                            int code=(int)r.StatusCode;
+                            if(code==301||code==302||code==303||code==307||code==308){
+                                uri=Redirect(route,uri,r.Headers.Location);continue;
                             }
-                            limit.Token.ThrowIfCancellationRequested();
-                            if(output.Length==0||r.Content.Headers.ContentLength.HasValue&&output.Length!=r.Content.Headers.ContentLength.Value)
-                                throw new InvalidDataException();
-                            return output.ToArray();
+                            if(code!=200)throw new TransferError("HTTP "+code);
+                            if(r.Content.Headers.ContentType!=null&&String.Equals(r.Content.Headers.ContentType.MediaType,"text/html",StringComparison.OrdinalIgnoreCase))
+                                throw new TransferError("HTTP 200 返回网页而非更新文件");
+                            long? size=r.Content.Headers.ContentLength;
+                            if(size>max)throw new InvalidDataException();
+                            using(var input=await r.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                            using(var cancel=limit.Token.Register(()=>{try{input.Dispose();}catch{}}))
+                            using(var output=new MemoryStream()){
+                                var buf=new byte[32768];int n;long next=0;
+                                while((n=await input.ReadAsync(buf,0,buf.Length,limit.Token).ConfigureAwait(false))>0){
+                                    if(output.Length+n>max)throw new InvalidDataException();
+                                    output.Write(buf,0,n);
+                                    if(max==MaxPackage&&output.Length>=next){
+                                        progress(size>0?(output.Length*100/size.Value)+"%":(output.Length/1024)+" KiB");
+                                        next=output.Length+256*1024;
+                                    }
+                                }
+                                limit.Token.ThrowIfCancellationRequested();
+                                if(output.Length==0||size.HasValue&&output.Length!=size.Value)throw new TransferError("文件下载不完整");
+                                return output.ToArray();
+                            }
                         }
                     }
                 }
+                throw new TransferError("跳转次数过多");
+            }catch(Exception ex){
+                if(!Transport(ex))throw;
+                throw new TransferError(uri.Host+" · "+(limit.IsCancellationRequested?seconds+" 秒超时":Reason(ex)));
             }
         }
-        throw new InvalidDataException();
     }
     internal static string ReadRelease(string json){
         var data=new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string,object>;
@@ -107,14 +157,14 @@ internal static class Updater {
             throw new InvalidDataException("版本链接不属于此仓库");
         string tag=target.AbsoluteUri.Substring(prefix.Length);Tag(tag);return tag;
     }
-    internal static async Task<string> Latest(){
+    static async Task<string> Latest(HttpClient http){
         // Use GitHub's public latest-release location even on shared networks
         // where the anonymous REST quota has been exhausted.
         try{
             using(var request=new HttpRequestMessage(HttpMethod.Get,"https://github.com/"+Repo+"/releases/latest")){
                 request.Headers.UserAgent.ParseAdd("MipaoPet/"+Current.ToString(3));
                 request.Headers.CacheControl=new System.Net.Http.Headers.CacheControlHeaderValue{NoCache=true};
-                using(var timeout=new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(7)))
+                using(var timeout=new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(15)))
                 using(var r=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,timeout.Token).ConfigureAwait(false)){
                     int status=(int)r.StatusCode;
                     if(status==301||status==302||status==303||status==307||status==308)
@@ -124,7 +174,7 @@ internal static class Updater {
         }catch(HttpRequestException){}
         catch(TaskCanceledException){}
 
-        return ReadRelease(Encoding.UTF8.GetString(await Get(1,"https://api.github.com/repos/"+Repo+"/releases/latest",1500000).ConfigureAwait(false)));
+        return ReadRelease(Encoding.UTF8.GetString(await Get(http,1,"https://api.github.com/repos/"+Repo+"/releases/latest",1500000,s=>{}).ConfigureAwait(false)));
     }
     internal static void Verify(Stream content,string tag,byte[] sig){
         Tag(tag);
@@ -133,10 +183,10 @@ internal static class Updater {
         using(var sha=SHA256.Create())hash=BitConverter.ToString(sha.ComputeHash(content)).Replace("-","").ToLowerInvariant();
         VerifyDigest(tag,hash,sig);
     }
-    static void VerifyDigest(string tag,string hash,byte[] sig){
+    static void VerifyDigest(string tag,string hash,byte[] sig,string artifact=Package){
         Tag(tag);
         if(sig.Length!=384||!Regex.IsMatch(hash,@"\A[a-f0-9]{64}\z"))throw new InvalidDataException();
-        byte[] msg=Encoding.ASCII.GetBytes(Repo+"|"+tag+"|"+Package+"|"+hash);
+        byte[] msg=Encoding.ASCII.GetBytes(Repo+"|"+tag+"|"+artifact+"|"+hash);
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("release-public.xml"))
         using(var reader=new StreamReader(s))
         using(var rsa=new RSACryptoServiceProvider(new CspParameters(24){Flags=CspProviderFlags.CreateEphemeralKey})){
@@ -153,7 +203,7 @@ internal static class Updater {
     }
     internal sealed class Candidate {
         internal int Route;
-        internal string Tag;
+        internal string Tag,ArchiveHash;
         internal byte[] Signature,Bytes;
     }
     internal static Candidate Descriptor(byte[] bytes){
@@ -165,50 +215,130 @@ internal static class Updater {
         VerifyDigest(parts[0],parts[1],sig);
         return new Candidate{Tag=parts[0],Signature=sig};
     }
+    // ASCII: tag | exe hash | exe signature | archive hash | archive signature.
+    internal static Candidate ZipDescriptor(byte[] raw){
+        if(raw==null||raw.Length>1536)throw new InvalidDataException();
+        var parts=Encoding.ASCII.GetString(raw).Split('|');
+        if(parts.Length!=5||parts[4].Length!=512)throw new InvalidDataException();
+        var item=Descriptor(Encoding.ASCII.GetBytes(String.Join("|",parts,0,3)));
+        byte[] sig;
+        try{sig=Convert.FromBase64String(parts[4]);}catch(FormatException){throw new InvalidDataException();}
+        VerifyDigest(item.Tag,parts[3],sig,Archive);
+        item.ArchiveHash=parts[3];
+        return item;
+    }
+    internal static byte[] Unpack(Candidate item,byte[] zip){
+        if(zip==null||zip.Length>MaxPackage)throw new InvalidDataException();
+        using(var sha=SHA256.Create()){
+            string hash=BitConverter.ToString(sha.ComputeHash(zip)).Replace("-","").ToLowerInvariant();
+            if(hash!=item.ArchiveHash)throw new CryptographicException("压缩包摘要不匹配");
+        }
+        using(var archive=new ZipArchive(new MemoryStream(zip,false),ZipArchiveMode.Read)){
+            // Never extract arbitrary entries or paths. Read just the exact root-level package.
+            var entries=archive.Entries.Where(x=>x.FullName==Package).ToList();
+            if(entries.Count!=1||entries[0].Length<1024||entries[0].Length>MaxPackage)throw new InvalidDataException();
+            var exe=new byte[(int)entries[0].Length];
+            using(var s=entries[0].Open()){
+                int at=0;
+                while(at<exe.Length){
+                    int n=s.Read(exe,at,exe.Length-at);
+                    if(n<=0)throw new InvalidDataException();
+                    at+=n;
+                }
+                if(s.ReadByte()!=-1)throw new InvalidDataException();
+            }
+            using(var stream=new MemoryStream(exe,false))Verify(stream,item.Tag,item.Signature);
+            return exe;
+        }
+    }
     internal static async Task<Candidate> TryRoutes(int selected,Func<int,Task<Candidate>> fetch){
         var failed=new List<string>();
         foreach(int route in Order(selected)){
             try{return await fetch(route).ConfigureAwait(false);}
             catch(CryptographicException){throw;}
             catch(Exception e){
-                if(!(e is HttpRequestException||e is OperationCanceledException||e is IOException||
-                     e is ObjectDisposedException||e is InvalidDataException||e is ApplicationException||
-                     e is System.Net.WebException||e is ArgumentException||e is FormatException||
-                     e is InvalidCastException||e is KeyNotFoundException))throw;
-                failed.Add(Names[route]);
+                if(!Transport(e)&&!(e is ApplicationException))throw;
+                failed.Add(Names[route]+"："+Reason(e));
             }
         }
-        throw new ApplicationException(String.Join("、",failed)+" 未能取得完整更新。请换线路或稍后重试。");
+        throw new ApplicationException(String.Join("\n",failed)+"\n可换线路或使用浏览器下载。");
     }
-    internal static Task<Candidate> Obtain(int selected,bool probe,Action<string> progress){
+    internal static async Task<Candidate> Obtain(int selected,bool probe,Action<string> progress){
+        using(var client=NewClient()){
+            return await Download(client,selected,probe,false,progress).ConfigureAwait(false);
+        }
+    }
+    internal static Task<Candidate> Download(HttpClient client,int selected,bool probe,bool zipOnly,Action<string> progress){
         string pinned=null;
         return TryRoutes(selected,async route=>{
             string name=Names[route];
-            progress(name+" · 正在检查版本…");
-            Candidate item;
-            if(route==1){
-                var tag=await Latest().ConfigureAwait(false);
-                item=new Candidate{Tag=tag};
-            }else{
-                // A signed tag/hash/signature tuple lets a client with no GitHub connectivity check releases.
-                byte[] raw=await Get(route,Url(route,pinned,"Mipao-update.txt"),1024).ConfigureAwait(false);
-                item=Descriptor(raw);
+            var failed=new List<string>();
+            // All fallback ends before Install. Never retry a signature failure or a disk mutation.
+            foreach(int path in (zipOnly?new[]{1}:new[]{0,1})){
+                bool zip=path==1;
+                string stage=zip?"ZIP 清单":"版本清单";
+                try{
+                    progress(name+" · 检查"+stage+"…");
+                    Candidate item=null;
+                    if(!zip&&route==1){
+                        // Keep support for releases predating the two signed metadata files.
+                        try{
+                            string tag=await Latest(client).ConfigureAwait(false);
+                            item=new Candidate{Tag=tag};
+                        }catch(Exception ex){
+                            if(!Transport(ex)&&!(ex is ApplicationException||ex is ArgumentException||
+                               ex is FormatException||ex is KeyNotFoundException||ex is InvalidCastException))throw;
+                        }
+                        if(item==null){
+                            progress(name+" · 改用签名清单…");
+                            item=Descriptor(await Get(client,route,Url(route,pinned,Info),1024,s=>{}).ConfigureAwait(false));
+                        }
+                    }else{
+                        string meta=Url(route,pinned,zip?ZipInfo:Info);
+                        var raw=await Get(client,route,meta,zip?1536:1024,s=>{}).ConfigureAwait(false);
+                        item=zip?ZipDescriptor(raw):Descriptor(raw);
+                    }
+                    item.Route=route;
+                    Version version=Tag(item.Tag);
+                    if(pinned!=null&&pinned!=item.Tag)throw new TransferError("线路版本不一致");
+                    if(version<Current)throw new TransferError("返回旧版本 "+item.Tag);
+                    if(!probe&&version==Current)return item;
+                    pinned=item.Tag;
+                    if(item.Signature==null){
+                        stage="签名";progress(name+" · 读取 "+pinned+" 签名…");
+                        item.Signature=await Get(client,route,Url(route,pinned,Package+".sig"),384,s=>{}).ConfigureAwait(false);
+                        if(item.Signature.Length!=384)throw new InvalidDataException();
+                    }
+                    stage=zip?"ZIP 下载":"EXE 下载";
+                    string title=name+" · "+pinned+" "+stage;
+                    progress(title+"…");
+                    var bytes=await Get(client,route,Url(route,pinned,zip?Archive:Package),MaxPackage,s=>progress(title+" "+s)).ConfigureAwait(false);
+                    stage=zip?"ZIP 及安装包验签":"安装包验签";progress(name+" · "+stage+"…");
+                    if(zip)item.Bytes=Unpack(item,bytes);
+                    else{
+                        using(var data=new MemoryStream(bytes,false))Verify(data,pinned,item.Signature);
+                        item.Bytes=bytes;
+                    }
+                    return item;
+                }catch(CryptographicException e){
+                    throw new CryptographicException(name+" · "+stage+"失败",e);
+                }catch(Exception e){
+                    if(!Transport(e))throw;
+                    failed.Add(stage+"："+Reason(e));
+                }
             }
-            item.Route=route;
-            Version version=Tag(item.Tag);
-            if(pinned!=null&&pinned!=item.Tag)throw new InvalidDataException();
-            if(version<Current||probe&&version!=Current)throw new InvalidDataException();
-            if(!probe&&version==Current)return item;
-            pinned=item.Tag;
-            progress(name+" · 正在下载并验证 "+pinned+"…");
-            if(item.Signature==null)item.Signature=await Get(route,Url(route,pinned,Package+".sig"),384).ConfigureAwait(false);
-            byte[] bytes=await Get(route,Url(route,pinned,Package),32*1024*1024).ConfigureAwait(false);
-            using(var data=new MemoryStream(bytes))Verify(data,pinned,item.Signature);
-            item.Bytes=bytes;
-            return item;
+            throw new TransferError(String.Join("；",failed));
         });
     }
     // Installation is never retried by the network fallback loop.
+    internal static string InstallIssue(){
+        string current=Home.FileAt("Mipao.exe");
+        if(!String.Equals(Assembly.GetExecutingAssembly().Location,current,StringComparison.OrdinalIgnoreCase))
+            return "当前不是已安装的桌宠，请运行安装包后从桌面快捷方式打开。";
+        if(File.Exists(current)&&new Version(FileVersionInfo.GetVersionInfo(current).FileVersion)>Current)
+            return "磁盘上已有新版，请从托盘退出米泡再重新打开。";
+        return null;
+    }
     internal static void Install(Candidate item){
         string tag=item.Tag;
         byte[] bytes=item.Bytes,sig=item.Signature;
@@ -241,8 +371,9 @@ internal static class Updater {
             File.Move(previous,current);throw;
         }
     }
-    internal static async Task Probe(int route){
-        var item=await Obtain(route,true,s=>{}).ConfigureAwait(false);
+    internal static async Task Probe(int route,bool zipOnly){
+        Candidate item;
+        using(var client=NewClient())item=await Download(client,route,true,zipOnly,s=>{}).ConfigureAwait(false);
         if(item.Bytes==null||Current!=Tag(item.Tag))throw new InvalidDataException();
     }
 }
@@ -260,27 +391,53 @@ internal sealed partial class Chat {
             string tip=selected==0?"先直连，网络失败时按顺序换线。":selected==1?"仅使用 GitHub 直连。":"仅使用所选第三方代理检查版本和下载。";
             label.Text=tip+(Life.Save()?" 安装前校验签名。":" 线路仅本次生效。");
         };
-        Click("Update",UpdateClick);
+        Click("Update",()=>UpdateClick(false));
+        Click("CheckRoute",()=>UpdateClick(true));
+        Click("WebUpdate",()=>{
+            if(writing)return;
+            int route=box.SelectedIndex==0?1:box.SelectedIndex;
+            try{
+                string url=Updater.Url(route,null,Updater.Archive);
+                using(var p=Process.Start(new ProcessStartInfo(url){UseShellExecute=true})){}
+                label.Text="已请求浏览器下载 ZIP。请从托盘退出米泡，解压后运行 Mipao-Setup.exe，无须卸载。";
+            }catch{label.Text="无法打开默认浏览器，请从项目发布页手动下载。";}
+        });
     }
-    async void UpdateClick(){
+    async void UpdateClick(bool test){
         if(writing||Busy||taking)return;
         var label=Get<TextBlock>("UpdateInfo");var button=Get<Button>("Update");
         var box=Get<ComboBox>("UpdateRoute");
-        bool done=false;
+        int selected=box.SelectedIndex;
+        var watch=Stopwatch.StartNew();
+        bool done=false,installing=false;
         writing=true;box.IsEnabled=button.IsEnabled=false;CancelPrompt();
+        Get<Button>("CheckRoute").IsEnabled=Get<Button>("WebUpdate").IsEnabled=false;
         try{
-            var item=await Updater.Obtain(box.SelectedIndex,false,s=>{
-                Dispatcher.BeginInvoke(new Action(()=>{if(writing&&!pet.Quitting)label.Text=s;}));
-            });
+            var issue=Updater.InstallIssue();
+            if(!test&&issue!=null){label.Text=issue;return;}
+            label.Text="正在读取 Windows 系统代理设置…";
+            var item=await Task.Run(()=>Updater.Obtain(selected,test,s=>{
+                Dispatcher.BeginInvoke(new Action(()=>{if(writing&&!pet.Quitting&&watch.IsRunning)label.Text=s;}));
+            }));
+            watch.Stop();
             if(pet.Quitting)return;
             string via=Updater.Names[item.Route];
+            if(test){
+                label.Text=via+" · "+item.Tag+(item.ArchiveHash==null?" EXE":" ZIP")+" 下载及验签通过（"+
+                    watch.Elapsed.TotalSeconds.ToString("F1")+" 秒），未安装。"+issue;return;
+            }
             if(item.Bytes==null){label.Text=via+" · 当前已是该线路最新版本。";return;}
+            installing=true;
+            label.Text="下载及验签通过，正在安装…";
             Updater.Install(item);
             done=true;label.Text=via+" · "+item.Tag+" 已安装。托盘退出再打开生效。";
         }catch(ApplicationException e){label.Text=e.Message;}
-        catch(CryptographicException){label.Text="签名验证失败，已停止更新，不会跳过校验。";}
-        catch(Exception){label.Text="更新未完成，请检查安装目录或手动更新。";}
-        finally{writing=false;box.IsEnabled=button.IsEnabled=!done;}
+        catch(CryptographicException e){label.Text=(installing?"安装文件签名不匹配":e.Message)+"。已停止更新，请勿运行可疑文件。";}
+        catch(Exception e){label.Text=(installing?"安装阶段：":"检查阶段：")+Updater.Reason(e)+(installing?"。请退出米泡后手动覆盖安装。":"");}
+        finally{
+            watch.Stop();writing=false;box.IsEnabled=button.IsEnabled=!done;
+            Get<Button>("CheckRoute").IsEnabled=Get<Button>("WebUpdate").IsEnabled=true;
+        }
     }
 }
 }

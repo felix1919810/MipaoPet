@@ -171,6 +171,9 @@ internal static class Checks {
             bool denied=false;try{Updater.Redirect(3,origin,new Uri(s));}catch(InvalidDataException){denied=true;}
             Expect(denied,"redirect rejection");
         }
+        Expect(Updater.Url(2,null,Updater.Archive)=="https://gh-proxy.com/"+url+"latest/download/Mipao-Windows.zip","selected browser route");
+        Expect(Updater.Reason(new TaskCanceledException()).Contains("超时"),"timeout diagnostic");
+        Expect(Updater.Reason(new System.Net.WebException("DNS",System.Net.WebExceptionStatus.NameResolutionFailure)).Contains("DNS"),"DNS diagnostic");
         string tried="";
         var winner=await Updater.TryRoutes(0,i=>{
             tried+=i;
@@ -325,6 +328,7 @@ internal static class Checks {
         }finally{File.Delete(prefs);}
         try{
             Diary.Load(record);
+            Expect(root.FindName("CheckRoute") is Button&&root.FindName("WebUpdate") is Button,"update diagnostics UI");
             var routes=(ComboBox)root.FindName("UpdateRoute");
             Expect(routes.Items.Count==4&&routes.SelectedIndex==0,"auto mode default");
             routes.SelectedIndex=3;
