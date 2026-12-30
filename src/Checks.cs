@@ -113,6 +113,10 @@ internal static class Checks {
         Expect(Updater.Tag("v1.10.0")>Updater.Tag("v1.9.4"),"version ordering");
         bool rejected=false;try{Updater.Tag("v1.3.2/other");}catch(InvalidDataException){rejected=true;}
         Expect(rejected,"bad update tag");
+        Expect(Updater.PublicTag(new Uri("https://github.com/felix1919810/MipaoPet/releases/tag/v1.3.1"))=="v1.3.1","release via public redirect");
+        rejected=false;
+        try{Updater.PublicTag(new Uri("https://github.com/other/MipaoPet/releases/tag/v1.4.0"));}catch(InvalidDataException){rejected=true;}
+        Expect(rejected,"reject unrelated releases");
         rejected=false;try{Updater.Verify(new MemoryStream(new byte[5000]),"v9.0.0",new byte[384]);}catch(CryptographicException){rejected=true;}
         Expect(rejected,"unsigned update");
         var extraRig=new Rig();

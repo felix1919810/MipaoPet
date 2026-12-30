@@ -11,7 +11,7 @@
 - Windows 10 / 11，.NET Framework 4.8。双击 Mipao-Setup.exe，确认后安装至当前账户。桌面提供启动和卸载快捷方式。
 - 单击贴贴，双击聊天，右键设置。拖到边缘探头。试试「转圈」「抱抱」「藏饭碗」「25分钟后提醒我喝水」。
 - Ctrl + Alt + M 聊天；Ctrl + Alt + S 框选截图。先预览，确认后才发送。
-- 设置 → 一键更新。只接收本仓库最新正式版，不跟踪每次提交。安装后当前会话继续，托盘退出并重新打开生效。v1.2.1 及更早的版本需先手动升级一次。
+- 设置 → 一键更新。只接收本仓库最新正式版，不跟踪每次提交。安装后当前会话继续，托盘退出并重新打开生效。v1.2.1 及更早的版本需先手动升级一次。若 v1.3.0 提示 GitHub 限流，可手动安装 v1.3.1 或更高版本。
 
 ![离线聊天和动作](docs/preview.png)
 
@@ -36,9 +36,9 @@ DSH 是独立可选入口。手动确认任务后使用本机已配置的只读 
 
 ## 维护者发布
 
-1. 修改 src/Main.cs 中 AssemblyVersion（例 1.3.1.0），同步说明，提交并推送 main。
+1. 修改 src/Main.cs 中 AssemblyVersion（例 1.3.2.0），同步说明，提交并推送 main。
 2. 在初次签名的 Windows 用户和机器上，依次运行 `powershell.exe -NoProfile -File build.ps1` 和 `powershell.exe -NoProfile -File tools\Sign.ps1`。不要再次初始化密钥。
-3. 打开 [新建 Release](https://github.com/felix1919810/MipaoPet/releases/new)，使用匹配的标签 v1.3.1，上传同一次构建的 Mipao-Setup.exe、Mipao-Setup.exe.sig 和 Mipao-Windows.zip，设为最新正式版。不要复用旧标签或覆盖既有资产。
+3. 打开 [新建 Release](https://github.com/felix1919810/MipaoPet/releases/new)，使用匹配的标签 v1.3.2，上传同一次构建的 Mipao-Setup.exe、Mipao-Setup.exe.sig 和 Mipao-Windows.zip，设为最新正式版。不要复用旧标签或覆盖既有资产。
 4. 发布后执行安装程序的 --probe-release 检查，退出码 0 表示客户端读取到了匹配版本并验证了公开安装包签名。此命令不会安装。
 5. 可用 `powershell.exe -NoProfile -File tools\Test-Upgrade.ps1 -Previous 旧版安装包路径` 检查拒绝篡改和替换旧文件。
 

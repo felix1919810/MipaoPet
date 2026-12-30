@@ -58,7 +58,28 @@ internal static class Updater {
         }
         return tag;
     }
+    internal static string PublicTag(Uri target){
+        const string prefix="https://github.com/"+Repo+"/releases/tag/";
+        if(target==null||!target.IsAbsoluteUri||!target.AbsoluteUri.StartsWith(prefix,StringComparison.Ordinal))
+            throw new InvalidDataException("版本链接不属于此仓库");
+        string tag=target.AbsoluteUri.Substring(prefix.Length);Tag(tag);return tag;
+    }
     internal static async Task<string> Latest(){
+        // Use GitHub's public latest-release location even on shared networks
+        // where the anonymous REST quota has been exhausted.
+        try{
+            using(var request=new HttpRequestMessage(HttpMethod.Get,"https://github.com/"+Repo+"/releases/latest")){
+                request.Headers.UserAgent.ParseAdd("MipaoPet/"+Current.ToString(3));
+                request.Headers.CacheControl=new System.Net.Http.Headers.CacheControlHeaderValue{NoCache=true};
+                using(var r=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false)){
+                    int status=(int)r.StatusCode;
+                    if(status==301||status==302||status==303||status==307||status==308)
+                        return PublicTag(r.Headers.Location);
+                }
+            }
+        }catch(HttpRequestException){}
+        catch(TaskCanceledException){}
+
         return ReadRelease(Encoding.UTF8.GetString(await Get("https://api.github.com/repos/"+Repo+"/releases/latest",1500000).ConfigureAwait(false)));
     }
     internal static void Verify(Stream content,string tag,byte[] sig){
