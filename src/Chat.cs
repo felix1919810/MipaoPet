@@ -48,7 +48,11 @@ internal sealed partial class Chat : Window {
         secret.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Enter){e.Handled=true;if(!e.IsRepeat)SaveKey();}};
         secret.PasswordChanged+=delegate{Visible("KeyPlaceholder",secret.Password.Length==0&&keyConfigured);};
         Click("TryKey",TryKey);
-        Click("PickDsh",()=>ChooseDsh(true));Click("AutoDsh",()=>ChooseDsh(false));
+        Click("PickDsh",()=>ChooseDsh("file"));Click("AutoDsh",()=>ChooseDsh("auto"));
+        Click("PickDshFolder",()=>ChooseDsh("directory"));Click("ApplyDsh",()=>ChooseDsh("text"));
+        Get<TextBox>("DshPath").PreviewKeyDown+=(s,e)=>{
+            if(e.Key==Key.Enter){e.Handled=true;if(!e.IsRepeat)ChooseDsh("text");}
+        };
         Click("Forget",()=>{if(Busy)return;try{File.Delete(Home.FileAt("key.bin"));secret.Clear();KeyState();}catch{Note("删除失败，请检查本机权限。");}});
         Get<CheckBox>("Top").Click+=delegate{Topmost=pet.Topmost=Get<CheckBox>("Top").IsChecked==true;};
         Click("Clean",Clean);Click("Capture",Capture);Click("Discard",()=>Attach(null));
@@ -108,24 +112,53 @@ internal sealed partial class Chat : Window {
             Get<TextBlock>("Keys").Text=pet.Hotkeys+"\n拖动换位置，双击聊天，右键打开菜单。\n3 分钟没互动就睡觉。提醒仅在运行时有效。";
         }else{secret.Clear();input.Focus();}
     }
-    void CliState(){
-        var cli=Dsh.Find();
-        Get<TextBlock>("Cli").Text=cli==null?
-            (Dsh.Manual?"上次选择的入口已不可用，请重新选择。":"未识别命令行入口。已安装 DSH？请手动选择 dsh.cmd、dsh.exe 或 dsh-tauri-app.exe。"):
-            (Dsh.Manual?"手动选择":"自动识别")+" · 提交时确认程序路径\n"+cli.Label+"\nDSH 使用自己的环境和登录配置，不读取上面的本机密钥。";
+    int scanId;
+    async void CliState(){
+        var id=++scanId;
+        var label=Get<TextBlock>("Cli");
+        label.Foreground=ColorOf("#516588");label.Text="正在检查 DSH 入口…";
+        try{
+            var cli=await Task.Run(()=>Dsh.Find());
+            if(id!=scanId||pet.Quitting)return;
+            label.Foreground=ColorOf(cli==null?"#95542E":"#197364");
+            label.Text=cli==null?
+                (Dsh.Manual?"上次选择的路径已不可用，请重新选择或恢复自动识别。":"没找到可用的 DSH 入口。可直接选安装目录，或粘贴完整路径。"):
+                (Dsh.Manual?"✓ 手动选择":"✓ 自动识别")+" · 将使用以下命令行入口\n"+cli.Label+
+                "\n只在提交任务并确认后启动，使用 DSH 自己的登录配置。";
+        }catch{if(id==scanId)label.Text="自动查找失败，请手动选择安装目录。";}
     }
-    void ChooseDsh(bool manual){
+    internal static Microsoft.Win32.OpenFileDialog DshFiles(){
+        return new Microsoft.Win32.OpenFileDialog{
+            Title="选择已安装的 DSH 程序或命令行入口",
+            Filter="所有文件 (*.*)|*.*|程序和启动脚本|*.exe;*.cmd;*.ps1;*.lnk",
+            FilterIndex=1,CheckFileExists=true,CheckPathExists=true,Multiselect=false,AddExtension=false
+        };
+    }
+    sealed class DialogOwner:System.Windows.Forms.IWin32Window{
+        public IntPtr Handle{get;private set;}
+        internal DialogOwner(Window w){Handle=new System.Windows.Interop.WindowInteropHelper(w).Handle;}
+    }
+    void ChooseDsh(string source){
         if(Busy)return;
+        var box=Get<TextBox>("DshPath");
         try{
             string path=null;
-            if(manual){
-                var picker=new Microsoft.Win32.OpenFileDialog{Title="选择你信任的 DSH 启动入口",Filter="DSH 启动入口|dsh.exe;dsh.cmd;dsh.ps1;dsh-tauri-app.exe",CheckFileExists=true};
+            if(source=="file"){
+                var picker=DshFiles();
                 if(picker.ShowDialog(this)!=true)return;
                 path=picker.FileName;
-            }
-            Dsh.SelectPath(path);CliState();
+            }else if(source=="directory"){
+                using(var picker=new System.Windows.Forms.FolderBrowserDialog{
+                    Description="选择 DSH 安装目录（此窗口只显示文件夹）",ShowNewFolderButton=false}){
+                    if(picker.ShowDialog(new DialogOwner(this))!=System.Windows.Forms.DialogResult.OK)return;
+                    path=picker.SelectedPath;
+                }
+            }else if(source=="text")path=box.Text;
+            else if(source!="auto")return;
+            if(path!=null)box.Text=path;
+            Dsh.SelectPath(path);box.Clear();CliState();
         }catch(ApplicationException e){Note(e.Message);}
-        catch{Note("无法保存 DSH 路径，请检查本机目录权限。");}
+        catch{Note("未能更新 DSH 设置，请检查路径和目录权限。");}
     }
     bool keyConfigured;
     void KeyState(){
@@ -265,7 +298,7 @@ internal sealed partial class Chat : Window {
             if(image!=null&&MessageBox.Show(this,"将所选截图、问题和本轮对话上下文发送至 api.deepseek.com，可能产生费用。已确认没有隐私内容吗？","确认发送截图",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         }else{
             cli=Dsh.Find();
-            if(cli==null){Reply("桌宠未识别 DSH 入口。已安装的话，去设置 → 选择 DSH，指定 dsh.cmd 或 dsh.exe。");return;}
+            if(cli==null){Reply("桌宠未识别 DSH 入口。去设置 → DSH → 选安装目录，或粘贴完整路径并应用。");return;}
             if(MessageBox.Show(this,"只向下方 DSH 提交本次任务。会请求只读权限，但它可能读取文件、联网、留存会话并计费。只运行信任的程序和任务。\n\n"+cli.Label+"\n\n"+q.Substring(0,Math.Min(160,q.Length)),"确认调用本机 DSH",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         }
         cancel=new CancellationTokenSource();

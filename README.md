@@ -31,7 +31,7 @@
 
 「记住 明天要考试」或 AI 提出的记忆会显示确认卡片，点「记下来」才写入小本子；设置中可以编辑或删除记忆。当前账户下的 key.bin 和 diary.bin 使用 Windows DPAPI 加密，宠物昵称为本地文本。聊天记录不写入桌宠配置。主动 AI 消息需另行开启，在在线模式白天最多 3 次/天、间隔至少 60 分钟，不自动截屏。可分别关闭主动陪伴与主动 API。
 
-DSH 是独立可选入口。若已安装但未识别，到设置 → 选择 DSH，指定 dsh.cmd、dsh.exe、标准 npm dsh.ps1 或 dsh-tauri-app.exe。可恢复自动识别。识别到启动程序不等同于 headless 模式已有凭据。手动确认任务后使用本机已配置的只读 headless 模式及其凭据，不向它传递小本子、历史对话或截图。第三方服务与工具可能保存记录。
+DSH 是独立可选入口。设置 → DSH → **选安装目录**，选含 dsh.cmd 或 dsh-desktop 子目录的文件夹。也可以点「选文件」（默认显示全部文件），或粘贴路径后按回车。自动识别检查 PATH、运行中的桌面程序、常见 Windows 安装登记和安装目录。桌面 EXE 用于定位配套命令行，不会把任意程序当作 DSH 启动。若移动过安装位置，可点「恢复自动识别」。识别到启动程序不等同于 headless 模式已有凭据。手动确认任务后使用本机已配置的只读 headless 模式及其凭据，不向它传递小本子、历史对话或截图。第三方服务与工具可能保存记录。
 
 ## 构建及自测
 
@@ -46,9 +46,9 @@ DSH 是独立可选入口。若已安装但未识别，到设置 → 选择 DSH�
 
 ## 维护者发布
 
-1. 修改 src/Main.cs 中 AssemblyVersion（例 1.5.2.0），同步说明，提交并推送 main。
+1. 修改 src/Main.cs 中 AssemblyVersion（例 1.5.3.0），同步说明，提交并推送 main。
 2. 在初次签名的 Windows 用户和机器上，依次运行 `powershell.exe -NoProfile -File build.ps1` 和 `powershell.exe -NoProfile -File tools\Sign.ps1`。不要再次初始化密钥。
-3. 打开 [新建 Release](https://github.com/felix1919810/MipaoPet/releases/new)，使用匹配的标签 v1.5.2，上传同一次构建的 Mipao-Setup.exe、Mipao-Setup.exe.sig、Mipao-update.txt 和 Mipao-Windows.zip，设为最新正式版。不要复用旧标签或覆盖既有资产。
+3. 打开 [新建 Release](https://github.com/felix1919810/MipaoPet/releases/new)，使用匹配的标签 v1.5.3，上传同一次构建的 Mipao-Setup.exe、Mipao-Setup.exe.sig、Mipao-update.txt 和 Mipao-Windows.zip，设为最新正式版。不要复用旧标签或覆盖既有资产。
 4. 发布后执行安装程序的 --probe-release 检查，退出码 0 表示客户端读取到了匹配版本并验证了公开安装包签名。再分别使用 `--probe-release mirror1`、`--probe-release mirror2` 和 `--probe-release auto` 检查线路。这些命令不会安装。
 5. 可用 `powershell.exe -NoProfile -File tools\Test-Upgrade.ps1 -Previous 旧版安装包路径` 检查拒绝篡改和替换旧文件。
 

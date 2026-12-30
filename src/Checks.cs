@@ -89,6 +89,40 @@ internal static class Checks {
             Expect(Dsh.Resolve(exe).Exe==exe&&Dsh.Resolve(shim)==null,"resolve without executing");
         }finally{File.Delete(exe);File.Delete(shim);Directory.Delete(temp);}
     }
+    static void CheckDshPicker(){
+        var dialog=Chat.DshFiles();
+        Expect(dialog.FilterIndex==1&&dialog.Filter.Split('|')[1]=="*.*"&&dialog.CheckFileExists&&!dialog.Multiselect,"show all files by default");
+        var root=Path.Combine(Path.GetTempPath(),"鲸鱼 DSH "+Guid.NewGuid().ToString("N"));
+        string bundle=Path.Combine(root,"dsh-desktop"),node=Path.Combine(bundle,@"vendor\node\node.exe");
+        string module=Path.Combine(bundle,@"node_modules\@deepseek-ai\dsh\lib\bin.js");
+        string gui=Path.Combine(root,"DSH Desktop.exe"),saved=Path.Combine(root,"saved.txt");
+        var dirs=new List<string>();
+        try{
+            foreach(string part in new[]{"","dsh-desktop",@"dsh-desktop\vendor",@"dsh-desktop\vendor\node",
+                @"dsh-desktop\node_modules",@"dsh-desktop\node_modules\@deepseek-ai",
+                @"dsh-desktop\node_modules\@deepseek-ai\dsh",@"dsh-desktop\node_modules\@deepseek-ai\dsh\lib"}){
+                dirs.Add(Directory.CreateDirectory(Path.Combine(root,part)).FullName);
+            }
+            File.WriteAllText(gui,"not a CLI");
+            Expect(Dsh.Resolve(gui)==null&&Dsh.Resolve(root)==null,"never run GUI exe as CLI");
+            File.WriteAllText(node,"test");File.WriteAllText(module,"test");
+            foreach(string p in new[]{root,gui,bundle,node,"  \""+gui+"\"  ",root.Replace('\\','/')}){
+                var c=Dsh.Resolve(p);
+                Expect(c!=null&&c.Exe==node&&c.Script==module,"resolve Desktop launcher");
+            }
+            Dsh.SaveChoice("\""+root+"\"",saved);
+            Expect(Dsh.ReadChoice(saved).Script==module,"restore folder choice");
+            Dsh.SaveChoice(gui,saved);
+            bool refused=false;
+            try{Dsh.SaveChoice(Path.Combine(root,"missing.exe"),saved);}catch(ApplicationException){refused=true;}
+            Expect(refused&&File.ReadAllText(saved)==gui&&Dsh.ReadChoice(saved).Exe==node,"bad edits preserve old choice");
+            File.Delete(module);
+            Expect(Dsh.ReadChoice(saved)==null,"lost CLI must not start GUI");
+        }finally{
+            foreach(string file in new[]{node,module,gui,saved})File.Delete(file);
+            dirs.Reverse();foreach(string dir in dirs)Directory.Delete(dir);
+        }
+    }
     static void Walls(){
         foreach(int size in new[]{158,218,282}){
             var free=new Rect(-1280,60,1280,768);
@@ -248,10 +282,12 @@ internal static class Checks {
         bool failed=false;try{Brain.Parse("{}");}catch{failed=true;}Expect(failed,"malformed reply");
         Expect(Brain.Offline("你好").Contains("咕噜"),"offline");
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
-        Walls();
+        CheckDshPicker();Walls();
         var pet=new Pet();
         var chat=pet.Chat;
         var root=(Border)chat.Content;
+        Expect(root.FindName("PickDsh") is Button&&root.FindName("PickDshFolder") is Button&&
+               root.FindName("DshPath") is TextBox&&root.FindName("ApplyDsh") is Button,"DSH controls");
         var feed=(StackPanel)root.FindName("Feed");
         var input=(TextBox)root.FindName("Input");
         input.Text="贴贴";

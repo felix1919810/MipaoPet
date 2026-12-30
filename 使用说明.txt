@@ -1,4 +1,4 @@
-﻿米泡   /   鲸鱼娘的桌面小屋    v1.5.1   ·   Windows 10 / 11
+﻿米泡   /   鲸鱼娘的桌面小屋    v1.5.2   ·   Windows 10 / 11
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 01   见面吧
@@ -69,8 +69,12 @@ Windows 当前用户的 DPAPI 加密。按回车或点「加密保存」，圆�
 “停止”只能中止本地等待，不代表撤销已发出的请求或扣费。
 
 DSH 任务：可选，需自己已安装并配置支持 headless 的 DeepSeek Harness。
-自动查找 PATH、常见 npm 启动入口、运行中的 Desktop。未识别可在设置里点「选择 DSH」，
-指定 dsh.exe、dsh.cmd、标准 npm dsh.ps1 或 dsh-tauri-app.exe，必要时恢复自动识别。
+自动检查 PATH、npm、运行中的 Desktop、Windows 安装登记和常见安装位置。
+未识别时：设置 → DSH → 选安装目录，选择含 dsh.cmd 或 dsh-desktop 的文件夹。
+「选安装目录」只显示文件夹；「选文件」默认显示全部文件，可选 dsh.exe、dsh.cmd、
+标准 npm dsh.ps1 或桌面版 EXE。也可粘贴完整路径（允许带引号）并按回车。
+桌面版 EXE 只用来定位配套命令行，不能用安装包代替。识别路径不等于已经登录。
+更换安装位置后可点「恢复自动识别」。
 不会直接执行 .cmd / .ps1 脚本，只解析受支持的 Node 启动入口。
 仅在子进程设置 DSH_PERMISSION_MODE=read-only，不改动 DSH 的全局设置。
 使用 --profile headless --permission-mode read-only -

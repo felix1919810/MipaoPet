@@ -134,10 +134,16 @@
     <StackPanel Orientation="Horizontal"><Button Name="Save" Background="#4168E6" Foreground="White" Content="加密保存"/><Button Margin="6,0" Name="TryKey" Content="测试连接"/><Button Name="Forget" Content="删除本机密钥"/></StackPanel>
     <TextBlock Text="DSH · 独立只读任务" FontWeight="SemiBold" FontSize="14" Margin="0,16,0,6"/>
     <TextBlock Name="Cli" Foreground="#516588" Margin="0,0,0,8" LineHeight="19"/>
-    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-     <Button Name="PickDsh" Content="选择 DSH" Background="#4168E6" Foreground="White"/>
-     <Button Name="AutoDsh" Content="恢复自动识别" Margin="8,0,0,0"/>
-    </StackPanel>
+    <WrapPanel Margin="0,0,0,5">
+     <Button Name="PickDshFolder" Content="选安装目录" Background="#4168E6" Foreground="White" Padding="9,7"/>
+     <Button Name="PickDsh" Content="选文件" Margin="6,0" Padding="9,7" ToolTip="显示所有文件，包括 EXE 和 CMD"/>
+     <Button Name="AutoDsh" Content="恢复自动识别" Padding="9,7"/>
+    </WrapPanel>
+    <TextBlock Text="或粘贴安装目录、EXE 或 CMD 的完整路径" Foreground="#516588" FontSize="12" Margin="0,4,0,5"/>
+    <DockPanel Margin="0,0,0,12">
+     <Button DockPanel.Dock="Right" Name="ApplyDsh" Content="应用" Margin="6,0,0,0" Padding="10,6"/>
+     <TextBox Name="DshPath" MaxLength="1024" Padding="7,5" FontSize="13" BorderBrush="#D2DFF8" VerticalContentAlignment="Center" ToolTip="可以粘贴资源管理器「复制文件地址」得到的带引号路径，按回车应用。"/>
+    </DockPanel>
     <Separator Background="#D9E4FC"/>
     <TextBlock FontWeight="SemiBold" FontSize="14" Text="我的小本子" Margin="0,12,0,6"/>
     <TextBlock Text="想让我怎么称呼你？" Margin="0,0,0,5"/>

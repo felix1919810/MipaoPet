@@ -181,69 +181,176 @@ internal sealed class Dsh {
     static bool Local(string p){
         return !String.IsNullOrWhiteSpace(p)&&Regex.IsMatch(p,@"^[a-zA-Z]:\\[^<>""|\r\n]*$");
     }
-    static string[] Folders(){
-        return ((Environment.GetEnvironmentVariable("PATH")??"")+";"+
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"npm")).Split(';')
-            .Select(x=>x.Trim().Trim('"')).Where(Local).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    internal static string Normalize(string input){
+        if(String.IsNullOrWhiteSpace(input))return null;
+        string p=input.Trim().Trim('"').Replace('/','\\');
+        if(p.StartsWith("%",StringComparison.Ordinal))p=Environment.ExpandEnvironmentVariables(p);
+        if(!Local(p)||p.Length>1024||p.IndexOf(':',2)>=0||p.IndexOfAny(new[]{'*','?','\0'})>=0)return null;
+        try{return Path.GetFullPath(p);}catch(Exception){return null;}
     }
+    static string[] Folders(){
+        string path=Environment.GetEnvironmentVariable("PATH")??"";
+        // A new install may have changed the registry since the pet started.
+        foreach(var target in new[]{EnvironmentVariableTarget.User,EnvironmentVariableTarget.Machine}){
+            try{path+=";"+Environment.GetEnvironmentVariable("PATH",target);}catch(Exception){}
+        }
+        return (path+";"+Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"npm"))
+            .Split(';').Select(Normalize).Where(x=>x!=null).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+    const string Module=@"node_modules\@deepseek-ai\dsh\lib\bin.js";
+    static readonly string[] Launchers={"dsh.exe","dsh.cmd","dsh.ps1","dsh-cli.exe","dsh-x86_64-pc-windows-msvc.exe","dsh-aarch64-pc-windows-msvc.exe"};
+    static readonly string[] Apps={"dsh-tauri-app","DSH Desktop","dsh-desktop","DeepSeek Harness","DeepSeek Harness Desktop","dsh"};
     static Dsh Pair(string node,string file){
         if(!Local(node)||!Local(file)||!File.Exists(node)||!File.Exists(file))return null;
         if(!String.Equals(Path.GetFileName(node),"node.exe",StringComparison.OrdinalIgnoreCase)||
             !file.EndsWith(@"\@deepseek-ai\dsh\lib\bin.js",StringComparison.OrdinalIgnoreCase))return null;
         return new Dsh{Exe=Path.GetFullPath(node),Script=Path.GetFullPath(file)};
     }
+    static Dsh Bundle(string root){
+        if(!Directory.Exists(root))return null;
+        var script=Path.Combine(root,Module);
+        if(!File.Exists(script))return null;
+        return Pair(Path.Combine(root,@"vendor\node\node.exe"),script)??Pair(Path.Combine(root,"node.exe"),script);
+    }
+    static Dsh Launcher(string path){
+        if(!File.Exists(path))return null;
+        var dir=Path.GetDirectoryName(path);
+        var name=Path.GetFileName(path).ToLowerInvariant();
+        if(!Launchers.Contains(name))return null;
+        if(name.EndsWith(".exe"))return new Dsh{Exe=path};
+        // Parse only a known layout. Never invoke a shell or run a wrapper script.
+        var desktop=Bundle(Path.Combine(dir,"dsh-desktop"))??Bundle(dir);
+        if(desktop!=null)return desktop;
+        if(name=="dsh.cmd"&&new FileInfo(path).Length<=4096){
+            var m=Regex.Match(File.ReadAllText(path),@"(?im)^\s*""([a-z]:\\[^""\r\n]+\\node\.exe)""\s+""([a-z]:\\[^""\r\n]+\\@deepseek-ai\\dsh\\lib\\bin\.js)""\s+%\*\s*$");
+            if(m.Success){
+                var pair=Pair(m.Groups[1].Value,m.Groups[2].Value);
+                if(pair!=null)return pair;
+            }
+        }
+        var script=Path.Combine(dir,Module);
+        if(File.Exists(script))foreach(string root in Folders()){
+            var npm=Pair(Path.Combine(root,"node.exe"),script);
+            if(npm!=null)return npm;
+        }
+        return null;
+    }
+    static Dsh InDirectory(string dir){
+        if(!Directory.Exists(dir))return null;
+        foreach(string sub in new[]{"dsh-desktop","", @"resources\dsh-desktop","resources",@"resources\app"}){
+            var pair=Bundle(Path.Combine(dir,sub));
+            if(pair!=null)return pair;
+        }
+        foreach(string sub in new[]{"","bin","cli","resources",@"resources\bin","dsh-desktop"}){
+            string root=Path.Combine(dir,sub);
+            if(!Directory.Exists(root))continue;
+            foreach(string file in Launchers){
+                var cli=Launcher(Path.Combine(root,file));
+                if(cli!=null)return cli;
+            }
+        }
+        return null;
+    }
     internal static Dsh Resolve(string path){
         try{
-            if(!Local(path)||!File.Exists(path))return null;
-            path=Path.GetFullPath(path);
-            var dir=Path.GetDirectoryName(path);
-            var name=Path.GetFileName(path).ToLowerInvariant();
-            if(name=="dsh.exe")return new Dsh{Exe=path};
-            if(name!="dsh.cmd"&&name!="dsh.ps1"&&name!="dsh-tauri-app.exe")return null;
-            // Do not run arbitrary cmd/ps1 wrappers. Use their standard package entry instead.
-            var desktop=Pair(Path.Combine(dir,@"dsh-desktop\vendor\node\node.exe"),
-                Path.Combine(dir,@"dsh-desktop\node_modules\@deepseek-ai\dsh\lib\bin.js"));
-            if(desktop!=null||name=="dsh-tauri-app.exe")return desktop;
-            var script=Path.Combine(dir,@"node_modules\@deepseek-ai\dsh\lib\bin.js");
-            if(File.Exists(script)){
-                foreach(string root in new[]{dir}.Concat(Folders())){
-                    var npm=Pair(Path.Combine(root,"node.exe"),script);
-                    if(npm!=null)return npm;
+            path=Normalize(path);
+            if(path==null)return null;
+            if(Directory.Exists(path))return InDirectory(path);
+            if(!File.Exists(path))return null;
+            string dir=Path.GetDirectoryName(path),name=Path.GetFileName(path);
+            if(Launchers.Contains(name,StringComparer.OrdinalIgnoreCase)){
+                if(name.Equals("dsh.exe",StringComparison.OrdinalIgnoreCase)){
+                    var desktop=Bundle(Path.Combine(dir,"dsh-desktop"))??Bundle(dir)??Bundle(Path.Combine(dir,@"resources\dsh-desktop"));
+                    if(desktop!=null)return desktop;
                 }
+                return Launcher(path);
             }
-            if(name=="dsh.cmd"&&new FileInfo(path).Length<=4096){
-                var m=Regex.Match(File.ReadAllText(path),@"(?im)^\s*""([a-z]:\\[^""\r\n]+\\node\.exe)""\s+""([a-z]:\\[^""\r\n]+\\@deepseek-ai\\dsh\\lib\\bin\.js)""\s+%\*\s*$");
-                if(m.Success)return Pair(m.Groups[1].Value,m.Groups[2].Value);
+            // Desktop builds can rename their GUI. An EXE is a location hint, not permission to run it.
+            if(!name.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))return null;
+            if(name.Equals("node.exe",StringComparison.OrdinalIgnoreCase)&&
+               dir.EndsWith(@"\vendor\node",StringComparison.OrdinalIgnoreCase)){
+                var nearby=Bundle(Path.GetFullPath(Path.Combine(dir,@"..\..")));
+                if(nearby!=null)return nearby;
             }
-        }catch(Exception){}
-        return null;
+            return InDirectory(dir);
+        }catch(Exception){return null;}
     }
     internal static void SelectPath(string path){
         if(path==null){File.Delete(Preference);return;}
-        if(Resolve(path)==null)throw new ApplicationException("不能识别这个启动入口，请选择 DSH CLI 或 Desktop 目录里的 dsh.cmd。");
-        Home.Ensure();
-        string tmp=Preference+"."+Guid.NewGuid().ToString("N")+".tmp";
+        Home.Ensure();SaveChoice(path,Preference);
+    }
+    internal static void SaveChoice(string path,string preference){
+        string normalized=Normalize(path);
+        if(normalized==null||(!File.Exists(normalized)&&!Directory.Exists(normalized)))
+            throw new ApplicationException("没找到这个本机路径，请复制安装目录或文件的完整路径。");
+        if(Resolve(normalized)==null)
+            throw new ApplicationException("路径存在，但没有找到可用的 DSH 命令行入口。请选择含 dsh.cmd、dsh.exe 或 dsh-desktop 子目录的安装目录，而不是安装包。");
+        string tmp=preference+"."+Guid.NewGuid().ToString("N")+".tmp";
         try{
-            File.WriteAllText(tmp,Path.GetFullPath(path),new UTF8Encoding(false));
-            if(Manual)File.Replace(tmp,Preference,null);else File.Move(tmp,Preference);
+            File.WriteAllText(tmp,normalized,new UTF8Encoding(false));
+            if(File.Exists(preference))File.Replace(tmp,preference,null);else File.Move(tmp,preference);
         }finally{if(File.Exists(tmp))File.Delete(tmp);}
     }
-    internal static Dsh Find(){
+    internal static Dsh ReadChoice(string preference){
         try{
-            if(Manual){
-                var f=new FileInfo(Preference);
-                if(f.Length>4096||(f.Attributes&FileAttributes.ReparsePoint)!=0)return null;
-                return Resolve(File.ReadAllText(Preference));
-            }
-            foreach(string root in Folders())foreach(string file in new[]{"dsh.exe","dsh.cmd","dsh.ps1"}){
-                var d=Resolve(Path.Combine(root,file));if(d!=null)return d;
-            }
-            Dsh found=null;
-            foreach(var p in Process.GetProcessesByName("dsh-tauri-app")){
-                using(p){try{if(found==null)found=Resolve(p.MainModule.FileName);}catch(Exception){}}
-            }
-            return found;
+            var f=new FileInfo(preference);
+            if(f.Length>4096||(f.Attributes&FileAttributes.ReparsePoint)!=0)return null;
+            return Resolve(File.ReadAllText(preference));
         }catch(Exception){return null;}
+    }
+    static string RegistryPath(Microsoft.Win32.RegistryKey hive,string key,string field){
+        try{
+            using(var item=hive.OpenSubKey(key)){
+                string value=item==null?null:item.GetValue(field) as string;
+                if(value==null)return null;
+                return Normalize(Regex.Replace(value,@",\s*-?\d+\s*$",""));
+            }
+        }catch(Exception){return null;}
+    }
+    internal static IEnumerable<string> Installed(){
+        foreach(var hive in new[]{Microsoft.Win32.Registry.CurrentUser,Microsoft.Win32.Registry.LocalMachine})
+        foreach(string prefix in new[]{@"Software\Microsoft\Windows\CurrentVersion\",@"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\"})
+        foreach(string app in Apps){
+            string key=prefix+@"Uninstall\"+app;
+            string dir=RegistryPath(hive,key,"InstallLocation");
+            if(dir!=null)yield return dir;
+            var icon=RegistryPath(hive,key,"DisplayIcon");
+            if(icon!=null)yield return icon;
+            var path=RegistryPath(hive,prefix+@"App Paths\"+app+".exe","");
+            if(path!=null)yield return path;
+        }
+        var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        foreach(var home in new[]{local,Path.Combine(local,"Programs"),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)})
+            if(Local(home))foreach(string name in Apps)yield return Path.Combine(home,name);
+    }
+    internal static Dsh Find(){
+        try{return Locate();}catch(Exception){return null;}
+    }
+    static Dsh Locate(){
+        if(Manual)return ReadChoice(Preference);
+        foreach(string root in Folders()){
+            if(!Directory.Exists(root))continue;
+            foreach(string file in Launchers){
+                var path=Path.Combine(root,file);
+                if(!File.Exists(path))continue;
+                var cli=Resolve(path);
+                if(cli!=null)return cli;
+            }
+        }
+        foreach(string name in Apps){
+            Dsh found=null;
+            try{
+                foreach(var p in Process.GetProcessesByName(name)){
+                    using(p){try{if(found==null)found=Resolve(p.MainModule.FileName);}catch(Exception){}}
+                }
+            }catch(Exception){}
+            if(found!=null)return found;
+        }
+        foreach(var path in Installed().Distinct(StringComparer.OrdinalIgnoreCase)){
+            var cli=Resolve(path);
+            if(cli!=null)return cli;
+        }
+        return null;
     }
     internal static readonly string Args="--profile headless --permission-mode read-only -";
     internal static string Failure(int code,string details){
