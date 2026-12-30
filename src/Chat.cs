@@ -80,7 +80,7 @@ internal sealed partial class Chat : Window {
         try{Nick.Change(value);}
         catch(Exception){status.Text="没有保存成功，请检查本机目录权限。";return;}
         Get<TextBox>("NameInput").Text=Nick.Current;
-        memory.Clear();RefreshName();pet.Act(Pose.Love,2.6);
+        DropOffer();memory.Clear();RefreshName();pet.Act(Pose.Love,2.6);
         status.Text="已保存！以后就叫我「"+Nick.Current+"」吧。";
         Add("记住啦！以后叫我"+Nick.Current+"，我就游过来～",false);
     }
@@ -110,7 +110,7 @@ internal sealed partial class Chat : Window {
     void Note(string s){MessageBox.Show(this,s,Nick.Current,MessageBoxButton.OK,MessageBoxImage.Information);}
     void Switch(int m){
         if(Busy)return;
-        if(mode!=m){CancelPrompt();memory.Clear();if(m!=1)Attach(null);}
+        if(mode!=m){CancelPrompt();DropOffer();memory.Clear();if(m!=1)Attach(null);}
         mode=m;
         string[] names={"Offline","Online","Agent"};
         for(int i=0;i<3;i++){
@@ -133,11 +133,11 @@ internal sealed partial class Chat : Window {
         feed.Children.Add(b);
         Get<ScrollViewer>("Scroll").ScrollToEnd();
     }
-    internal void Reply(string s){Add(s,false);pet.Say(s);}
+    internal void Reply(string s){Add(s,false);pet.Speak(s);pet.Say(s);}
     internal void Stop(){CancelPrompt();if(cancel!=null)cancel.Cancel();}
     void Clean(){
         if(Busy){Reply("请先停止当前请求再清理哦。");return;}
-        memory.Clear();feed.Children.Clear();input.Clear();secret.Clear();Attach(null);pet.Silence();
+        CancelPrompt();DropOffer();memory.Clear();feed.Children.Clear();input.Clear();secret.Clear();Attach(null);pet.Silence();
         Dispatcher.BeginInvoke(new Action(()=>{GC.Collect();Reply("桌宠的对话和截图已清空，也请求回收了闲置内存。提醒和密钥都留着哦。");}),System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
     void Attach(byte[] bytes){
@@ -147,7 +147,8 @@ internal sealed partial class Chat : Window {
         using(var data=new MemoryStream(bytes))im.Source=BitmapFrame.Create(data,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
     }
     internal async void Capture(){
-        if(taking||Busy||pet.Quitting)return;
+        if(taking||Busy||pet.Quitting||writing)return;
+        CancelPrompt();
         taking=true;
         bool was=IsVisible;bool prefs=Get<UIElement>("Preferences").IsVisible;
         try{
@@ -170,6 +171,9 @@ internal sealed partial class Chat : Window {
             else if(Life.Notes.Contains(note))Reply("已经记好啦。");else Offer(note);
             return true;
         }
+        if(q=="脸红"||q=="害羞"){pet.Act(Pose.Float,5,1,"blush");Reply("你再这样看我，脸都要烫啦……");return true;}
+        if(q=="眨眼"){pet.Act(Pose.Float,3,1,"wink");Reply("咕噜，给你一个小暗号！");return true;}
+        if(q=="惊讶"){pet.Act(Pose.Float,3,1,"surprise");Reply("哇！真的吗？");return true;}
         if(q=="转圈"||q=="转个圈"){pet.Act(Pose.Spin,3);Reply("看好啦，鲸鱼娘的海上华尔兹！");return true;}
         if(q=="藏饭碗"){pet.Act(Pose.Shy,5);Reply("我才没有偷偷加餐呢……");return true;}
         if(q=="抱抱"){pet.Act(Pose.Hug,5);Reply("接住你啦，先靠一会儿。");return true;}
@@ -177,7 +181,7 @@ internal sealed partial class Chat : Window {
         if(q=="截图"||q=="截屏"){Capture();return true;}
         if(q=="吃饭"||q=="喂饭"||q=="吃白米饭"||q=="喂白饭"||q=="开饭啦"){pet.Act(Pose.Lunch,12);Reply("啊呜！白米饭香香的，你也要记得吃饭呀。");return true;}
         if(q=="睡觉"||q=="晚安"){pet.Sleep();Reply("那我抱着小鲸鱼睡啦，摸摸我就醒。");return true;}
-        if(q=="贴贴"||q=="摸摸"||q=="抱抱"||q=="摸摸头"){pet.Act(Pose.Love,3);Reply("啵！今天的小心心全都给你。");return true;}
+        if(q=="贴贴"||q=="摸摸"||q=="摸摸头"){pet.Act(Pose.Love,3);Reply("啵！今天的小心心全都给你。");return true;}
         if(q=="取消提醒"){pet.ClearTimers();Reply("已经取消所有待办提醒。");return true;}
         if(Brain.Reminder(q,out n,out item)){Reply(pet.Remind(n,item));return true;}
         return false;
@@ -207,20 +211,25 @@ internal sealed partial class Chat : Window {
         cancel=new CancellationTokenSource();
         var token=cancel.Token;
         byte[] pic=image;Attach(null);input.Clear();Add((pic!=null?"[选区截图] ":cli!=null?"[DSH] ":"")+q,true);
+        bool answered=false;
         send.Content="停止";pet.Say("咕噜，正在想啦…");
         try{
-            string result=cli==null?await Brain.Ask(key,Brain.Payload(memory,q,pic),token):await cli.Run(q,token);
+            string result=cli==null?await Brain.Ask(key,Brain.Payload(memory,q,pic),token,pic==null):await cli.Run(q,token);
             token.ThrowIfCancellationRequested();
             if(cli==null){
-                var r=Reaction.Read(result);
+                var r=Reaction.ForChat(result,q);
                 if(memory.Count>=6)memory.RemoveAt(0);
-                memory.Add(new Round{Q=(pic==null?"":"[上轮截图已移除] ")+q,A=r.Reply});
-                Respond(r,true);
-            }else{pet.Wake();Reply(result);}
+                memory.Add(new Round{Q=(pic==null?"":"[上轮截图已移除] ")+q,A=r.Reply,History=r.History()});
+                answered=true;Respond(r,true);
+            }else{answered=true;pet.Wake();Reply(result);}
         }catch(OperationCanceledException){Reply(token.IsCancellationRequested?"已停止等待。":"请求超时啦，稍后再试吧。");}
         catch(ApplicationException e){Reply(e.Message);}
-        catch(Exception){Reply("没能收到回复，检查网络、服务配置或 DSH 版本吧。");}
-        finally{cancel.Dispose();cancel=null;send.Content="发送  ↑";}
+        catch(System.Net.Http.HttpRequestException){Reply("连接 DeepSeek 失败，请检查网络后重试。");}
+        catch(Exception){Reply(cli==null?"处理在线回答时遇到问题，请稍后再试。":"未能完成 DSH 任务，请检查本机配置。");}
+        finally{
+            cancel.Dispose();cancel=null;send.Content="发送  ↑";
+            if(!answered&&!pet.Quitting&&input.Text.Length==0&&cli==null){input.Text=q;if(pic!=null)Attach(pic);}
+        }
     }
 }
 }

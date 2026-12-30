@@ -27,7 +27,8 @@ public sealed class Whale : FrameworkElement {
     internal void Undock(){wall=0;Clip=null;InvalidateVisual();}
     public double Time;
     static readonly BitmapSource[] poses = Load("poses.png"),extra=Load("feelings.png");
-    internal double Tail=1;
+    internal double Tail=1,Mouth=-1;
+    internal string Expression="normal";
     static BitmapSource[] Load(string file){
         var all=new BitmapSource[6];
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream(file)){
@@ -58,7 +59,7 @@ public sealed class Whale : FrameworkElement {
         double n=ActualWidth,t=Time;
         bool sleep=Mode==Pose.Sleep,peek=Mode==Pose.Hide,eat=Mode==Pose.Lunch;
         if(frame==null||renderedTime!=t||renderedMode!=Mode||renderedFlip!=Flip){
-            frame=body.Render(Mode,t,Flip?-gazeX:gazeX,gazeY,Tail);
+            frame=body.Render(Mode,t,Flip?-gazeX:gazeX,gazeY,Tail,Mouth,Expression);
             renderedTime=t;renderedMode=Mode;renderedFlip=Flip;
         }
         c.PushTransform(new ScaleTransform(n/256,n/256));

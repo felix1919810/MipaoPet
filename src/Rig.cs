@@ -88,7 +88,7 @@ internal sealed class Rig {
             face[k]=Mix(col,0xff24182b,(int)(256*pen*Ramp(.05,.46,close)));
         }
     }
-    uint[] AnimateEyes(Pose p,double t,double lx,double ly){
+    uint[] AnimateEyes(Pose p,double t,double lx,double ly,string expression){
         uint[] raw=Original(p);
         if((int)p>=7||p==Pose.Love||p==Pose.Sleep||p==Pose.Lunch)return raw;
         Array.Copy(raw,face,raw.Length);
@@ -98,12 +98,27 @@ internal sealed class Rig {
         }else if(p==Pose.Think){
             Eye(raw,207,181,-.33,lx,ly,blink,false);Eye(raw,279,157,-.33,lx,ly,blink,true);
         }else{
-            Eye(raw,219,206,-.27,lx,ly,blink,false);Eye(raw,289,186,-.27,lx,ly,blink,true);
+            Eye(raw,219,206,-.27,lx,ly,blink,false);
+            double wink=expression=="wink"&&t%1.6<.73?1:blink;
+            Eye(raw,289,186,-.27,lx,ly,wink,true);
+            if(expression=="blush"){
+                Flush(214,231);Flush(300,207);
+            }
         }
         return face;
     }
 
-    void Cage(Pose p,double t,double lookX,double lookY,double tailSpeed){
+    void Flush(int cx,int cy){
+        for(int y=cy-9;y<=cy+9;y++)for(int x=cx-18;x<=cx+18;x++){
+            double a=(x-cx)/18.0,b=(y-cy)/9.0;
+            double gain=Math.Max(0,1-a*a-b*b);
+            if(gain<=0)continue;
+            int i=y*Size+x;
+            if((face[i]>>24)>246&&((face[i]>>16)&255)>158)
+                face[i]=Mix(face[i],0xffff617b,(int)(gain*155));
+        }
+    }
+    void Cage(Pose p,double t,double lookX,double lookY,double tailSpeed,double mouth,string expression){
         bool snooze=p==Pose.Sleep,love=p==Pose.Love,peek=p==Pose.Hide,meal=p==Pose.Lunch,think=p==Pose.Think,lift=p==Pose.Lift;
         double air=Math.Sin((snooze?1.68:2.48)*t);
         double slow=Math.Sin(1.45*t+.3),attention=Math.Sin(2.2*t-.35);
@@ -116,6 +131,10 @@ internal sealed class Rig {
         double bite=t%2.45;
         double raise=Ramp(.12,.76,bite)*(1-Ramp(1.02,1.62,bite));
         double chew=Ramp(.96,1.38,bite)*(1-Ramp(2.18,2.44,bite))*(.5+.5*Math.Sin(17*t));
+        // Mouth coordinates in the original cell, before head/cheek motion.
+        bool talking=mouth>=0&&!snooze&&!meal&&(int)p<10;
+        double mx=love?240:peek?307:think?254:p==Pose.Hug?248:p==Pose.Shy?234:p==Pose.Spin?258:261;
+        double my=love?226:peek?229:think?205:p==Pose.Hug?232:p==Pose.Shy?249:p==Pose.Spin?235:226;
         double headX=peek?284:think?241:love||meal?240:255;
         double headY=peek?224:think?193:meal?212:220;
         double roll=(lift?.112*Math.Sin(5.2*t):think?.062*slow:love?.048*attention:.026*slow)+lookX*.028;
@@ -177,8 +196,8 @@ internal sealed class Rig {
                     dx+=sticks*6.5*raise;
                     double bowl=Patch(x,y,244,299,73,58);
                     dy-=bowl*(4*raise+2*air);
-                    double mouth=Patch(x,y,242,211,32,23);
-                    dy-=(y-211)*mouth*(.63*(1-raise)+.18*chew);
+                    double biteMask=Patch(x,y,242,211,32,23);
+                    dy-=(y-211)*biteMask*(.63*(1-raise)+.18*chew);
                     dx+=(x-242)*.075*chew*Patch(x,y,242,211,80,42);
                 }else if(think){
                     double finger=Patch(x,y,242,242,47,53);
@@ -204,6 +223,15 @@ internal sealed class Rig {
             // Straighten the diagonal cut of the dress at the wall. This is
             // independent of eye/hand motion and applied before mirroring.
             if(peek)dx+=Math.Min(23,Math.Max(0,(y-270)*.13));
+            if(talking||expression=="surprise"&&p==Pose.Float){
+                double px=x-dx-mx,py=y-dy-my;
+                double u=px*.97-py*.24,v=py*.97+px*.24;
+                double mask=Patch(u,v,0,0,24,20);
+                double openness=talking?Math.Min(1,mouth):.8;
+                double shape=(openness-.63)*1.12+(expression=="surprise"?.24:0);
+                dx+=mask*(u*.11*shape+v*.24*shape);
+                dy+=mask*(v*.97*shape);
+            }
             int i=row*Nodes+col;
             mapX[i]=(int)Math.Round((x-dx)*Fixed);mapY[i]=(int)Math.Round((y-dy)*Fixed);
         }
@@ -232,9 +260,9 @@ internal sealed class Rig {
             }
         }
     }
-    internal BitmapSource Render(Pose p,double t,double lx,double ly,double tailSpeed=1){
-        Cage(p,t,lx,ly,tailSpeed);
-        Raster(AnimateEyes(p,t,lx,ly));
+    internal BitmapSource Render(Pose p,double t,double lx,double ly,double tailSpeed=1,double mouth=-1,string expression="normal"){
+        Cage(p,t,lx,ly,tailSpeed,mouth,expression);
+        Raster(AnimateEyes(p,t,lx,ly,expression));
         image.WritePixels(new Int32Rect(0,0,Size,Size),surface,Size*4,0);
         return image;
     }

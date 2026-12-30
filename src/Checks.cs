@@ -9,6 +9,10 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using System.Windows.Markup;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 
 namespace Mipao {
@@ -43,6 +47,15 @@ internal static class Checks {
         Expect(Delta(left,right,370,279,120,145,0)==0,"tail independent from gaze");
         var closed=Pixels(rig.Render(Pose.Float,1.36,0,0));
         Expect(Delta(a,closed,197,187,45,39,65)>90,"eyelid");
+        var shut=Pixels(rig.Render(Pose.Float,.4,0,0,1,0));
+        var open=Pixels(rig.Render(Pose.Float,.4,0,0,1,1));
+        Expect(Delta(shut,open,233,195,60,60,6)>12&&Delta(shut,open,0,270,512,240,0)==0,"speech confined to mouth");
+        Expect(Pet.MouthAt("喵，",.071)>.5&&Pet.MouthAt("喵，",.2)==0&&Pet.MouthAt("喵，",1)<0,"syllable and pause");
+        var neutral=Pixels(rig.Render(Pose.Float,.4,0,0));
+        var blush=Pixels(rig.Render(Pose.Float,.4,0,0,1,-1,"blush"));
+        var wink=Pixels(rig.Render(Pose.Float,.4,0,0,1,-1,"wink"));
+        Expect(Delta(neutral,blush,184,196,150,56,6)>50,"cheeks");
+        Expect(Delta(neutral,wink,253,148,82,78,30)>80&&Delta(neutral,wink,177,165,63,73,0)==0,"one eye wink");
         var actions=new[]{Pose.Love,Pose.Lunch,Pose.Hide,Pose.Sleep,Pose.Think};
         var joints=new[]{new Int32Rect(211,253,69,42),new Int32Rect(149,229,95,29),new Int32Rect(91,273,72,105),
                          new Int32Rect(129,165,150,109),new Int32Rect(221,217,40,52)};
@@ -90,12 +103,49 @@ internal static class Checks {
         scene.Background=new LinearGradientBrush(Color.FromRgb(222,239,255),Color.FromRgb(240,235,255),0);
         scene.UpdateLayout();Png(scene,"walls.png",width,height);
     }
+    static async Task Dialog(){
+        var serializer=new JavaScriptSerializer();
+        const string spoken="泡泡说：\"星贝湾\"\n第 2 行";
+        string request=Brain.Payload(new[]{new Round{Q="哪里",A=spoken}},"再说一次",null);
+        var payload=serializer.Deserialize<Dictionary<string,object>>(request);
+        var messages=(object[])serializer.DeserializeObject(serializer.Serialize(payload["messages"]));
+        var history=(Dictionary<string,object>)messages[3];
+        var line=serializer.Deserialize<Dictionary<string,object>>((string)history["content"]);
+        Expect((string)history["role"]=="assistant"&&line.Count==7&&(string)line["reply"]==spoken&&(string)line["memory"]=="","JSON history escaping");
+        string minimal="{\"reply\":\"咕噜\"}";
+        Expect(Reaction.ForChat(minimal,"可以脸红一下吗？").Face=="blush","explicit expression");
+        Expect(Reaction.ForChat(minimal,"请不要眨眼").Face=="normal","negative cue");
+        var proposal=Reaction.ForChat(minimal,"请把这条加入小本子：纸船叫月亮。先问我。");
+        Expect(proposal.Note=="纸船叫月亮"&&!proposal.History().Contains("纸船"),"proposal not copied into history");
+        var token=CancellationToken.None;
+        const string blank="{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"  \"}}]}";
+        const string success="{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"ok\"}}]}";
+        int n=0;
+        string answer=await Brain.Complete(request,true,token,(s,t)=>{
+            n++;Expect(n==1?s==request:s.Contains("上一条结果为空")&&s.Contains("再说一次")&&s.Contains("星贝湾"),"retry context");
+            return Task.FromResult(n==1?blank:success);
+        });
+        Expect(answer=="ok"&&n==2,"blank recovery");
+        string emptyLine=blank.Replace("\"  \"","\"{\\\"reply\\\":\\\" \\\"}\"");
+        foreach(var sample in new[]{blank,emptyLine,blank.Replace("\"stop\"","null"),"{}",blank.Replace("stop","length"),"HTTP","cancel","no retry"}){
+            n=0;bool failed=false;
+            try{
+                await Brain.Complete(request,sample!="no retry",sample=="cancel"?new CancellationToken(true):token,(s,t)=>{
+                    n++;if(sample=="HTTP")throw new ApplicationException("HTTP");
+                    return Task.FromResult(sample=="no retry"?blank:sample);
+                });
+            }catch(OperationCanceledException){failed=sample=="cancel";}
+            catch(ApplicationException){failed=sample!="cancel";}
+            Expect(failed&&n==(sample==blank||sample==emptyLine?2:sample=="cancel"?0:1),"attempt bound: "+sample);
+        }
+    }
     internal static int Run(){
+        Task.Run((Func<Task>)Dialog).GetAwaiter().GetResult();
         Motion();
         var reaction=Reaction.Read("{\"reply\":\"来抱抱\",\"emotion\":\"warm\",\"action\":\"hug\",\"duration\":100,\"tail_speed\":3}");
         Expect(reaction.Action==Pose.Hug&&reaction.Seconds==12&&reaction.Tail==1.8,"bounded gesture");
         Expect(Reaction.Read("{\"reply\":\"x\",\"action\":\"exec\",\"memory\":\"密码123\"}").Action==Pose.Float,"reject non gesture");
-        Expect(Reaction.Read("{\"reply\":\"x\",\"expression\":\"blush\"}").Action==Pose.Shy,"shy");
+        Expect(Reaction.Read("{\"reply\":\"x\",\"expression\":\"blush\"}").Face=="blush","shy without rice");
         Expect(Pet.Dance(.4)==Pose.SpinLeft&&Pet.Dance(.55)==Pose.SpinBack&&Pet.Dance(.7)==Pose.SpinRight,"dance");
         var date=new DateTime(2026,3,3,12,0,0);
         string record=Path.Combine(Path.GetTempPath(),"mipao-"+Guid.NewGuid().ToString("N")+".bin");
@@ -170,6 +220,31 @@ internal static class Checks {
             Nick.Load(prefs);
             Expect(Nick.Current==Nick.Default&&File.ReadAllText(prefs)==Nick.Default,"default name");
         }finally{File.Delete(prefs);}
+        try{
+            Diary.Load(record);
+            Action<string> click=id=>((Button)root.FindName(id)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var card=(Border)root.FindName("Proposal");
+            input.Text="脸红";click("Send");
+            Expect(feed.Children.Count>0,"blush command");
+            input.Text="记住 明天有面试";click("Send");
+            Expect(card.Visibility==Visibility.Visible&&Diary.Current.Notes==""&&!File.Exists(record),"no silent save");
+            click("DeclineNote");click("ConfirmNote");
+            Expect(card.Visibility==Visibility.Collapsed&&Diary.Current.Notes=="","reject note");
+            input.Text="记住 明天有面试";click("Send");click("ConfirmNote");
+            Diary.Load(record);
+            var d=Diary.Current;
+            Expect(d.Notes.Contains("明天有面试")&&d.Follow=="明天有面试","confirm and restart");
+            var when=DateTime.Today.AddDays(1).AddHours(11);
+            int before=feed.Children.Count;
+            d.Nudge=false;chat.CheckIn(120,when).GetAwaiter().GetResult();
+            d.Nudge=true;chat.CheckIn(20,when).GetAwaiter().GetResult();
+            Expect(feed.Children.Count==before&&d.Follow!="","hold follow-up");
+            chat.CheckIn(120,when).GetAwaiter().GetResult();
+            Diary.Load(record);chat.CheckIn(220,when).GetAwaiter().GetResult();
+            Expect(Diary.Current.Follow==""&&Diary.Current.Next==""&&feed.Children.Count==before+1,"one follow-up only");
+            Diary.Current.Remember("面试结束了",when);
+            Expect(Diary.Current.Next=="","past event");
+        }finally{File.Delete(record);Diary.Current=new Diary();}
         var grid=new System.Windows.Controls.Canvas{Width=1090,Height=614,Background=new LinearGradientBrush(Color.FromRgb(223,239,255),Color.FromRgb(230,224,255),30)};
         for(int i=0;i<6;i++){
             var pose=(Pose)i;

@@ -9,7 +9,7 @@ using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 using System.Reflection;
 [assembly:AssemblyTitle("米泡 · 鲸鱼娘")]
-[assembly:AssemblyVersion("1.3.1.0")]
+[assembly:AssemblyVersion("1.4.0.0")]
 namespace Mipao {
 internal static class Program {
     const string Single=@"Local\MipaoPet_Run_v1",StopEvent=@"Local\MipaoPet_Exit_v1";
@@ -49,7 +49,7 @@ internal static class Program {
         if(MessageBox.Show("将为当前账户安装米泡，并在桌面创建启动和卸载快捷方式。\n默认离线，不改开机启动，不需要管理员权限。\n\n"+Home.Root,"米泡 · 安装",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return 1;
         Home.Ensure();Stop();
         if(!Self.Equals(Target,StringComparison.OrdinalIgnoreCase)){
-            string temp=Home.FileAt("Mipao.new");
+            string temp=Home.FileAt("Mipao-"+Guid.NewGuid().ToString("N")+".new");
             File.Copy(Self,temp,false);
             try{
                 if(!System.Linq.Enumerable.SequenceEqual(Hash(Self),Hash(temp)))throw new IOException("文件校验失败");

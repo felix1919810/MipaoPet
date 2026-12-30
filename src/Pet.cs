@@ -149,7 +149,7 @@ internal sealed class Pet : Window {
         if(drag){drag=false;Snap();return;}
         Act(Pose.Love,2.6);
         var words=new[]{"你摸到我的呆毛啦！","再靠近一点点嘛～","今天也想陪你到下班。","咕噜，给你一颗小心心！"};
-        Say(words[hugs++%words.Length]);
+        var greeting=words[hugs++%words.Length];Speak(greeting);Say(greeting);
     }
     void Snap(){
         var r=Work();edge=Side(Left,Width,r);Top=Bound(Top,r.Top,r.Bottom-Height);
@@ -175,9 +175,24 @@ internal sealed class Pet : Window {
         bubble.UpdateLayout();Place(bubble);
     }
     internal void Silence(){bubble.Hide();caption.Text="";}
-    internal void Wake(){sleep=false;last=Now;until=0;girl.Tail=1;}
+    string speech="";
+    double saidAt;
+    internal void Speak(string line){
+        speech=line==null?"":line.Substring(0,Math.Min(60,line.Length));saidAt=Now;
+    }
+    internal static double MouthAt(string line,double dt){
+        if(String.IsNullOrEmpty(line)||dt<0||dt>=8)return -1;
+        foreach(char ch in line){
+            bool pause=Char.IsWhiteSpace(ch)||Char.IsPunctuation(ch);
+            double beat=pause?.21:Char.IsLetterOrDigit(ch)?.142:.109;
+            if(dt<beat)return pause?0:Math.Sin(Math.PI*dt/beat)*(.72+.07*(ch%5));
+            dt-=beat;
+        }
+        return -1;
+    }
+    internal void Wake(){sleep=false;last=Now;until=0;girl.Tail=1;girl.Expression="normal";speech="";}
     internal void Sleep(){Wake();sleep=true;}
-    internal void Act(Pose pose,double duration,double speed=1){Wake();action=pose;actionStart=Now;until=Now+duration;girl.Tail=speed;}
+    internal void Act(Pose pose,double duration,double speed=1,string face="normal"){Wake();girl.Expression=face;action=pose;actionStart=Now;until=Now+duration;girl.Tail=speed;}
     internal static Pose Dance(double elapsed){
         if(elapsed<.35||elapsed>=1.59)return Pose.Spin;
         return (Pose)((int)Pose.Spin+((int)((elapsed-.35)/.155)+1)%4);
@@ -208,7 +223,8 @@ internal sealed class Pet : Window {
         }
         var state=Brain.State(drag,Chat.Busy,edge!=0,action,now<until,sleep||now-last>180);
         if(state==Pose.Spin)state=Dance(now-actionStart);
-        if(now>=until)girl.Tail=1;
+        if(now>=until){girl.Tail=1;girl.Expression="normal";}
+        girl.Mouth=Chat.Busy?-1:MouthAt(speech,now-saidAt);
         var interval=TimeSpan.FromMilliseconds(state==Pose.Sleep?95:40);
         if(tick.Interval!=interval)tick.Interval=interval;
         if(state==Pose.Float||state==Pose.Hide||state==Pose.Think){
