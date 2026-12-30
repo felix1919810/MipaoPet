@@ -15,7 +15,7 @@ using System.Runtime.InteropServices;
 namespace Mipao {
 internal class Diary {
     public string Friend="",Notes="",Mood="calm",Day="",LastCall="",Next="",Follow="";
-    public int Calls;
+    public int Calls,UpdateRoute;
     public bool Nudge=true,Cloud=false,Top=true,Meals=true;
     public double Side=218;
     internal static Diary Current=new Diary();
@@ -29,6 +29,7 @@ internal class Diary {
             var plain=ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser);
             var d=new JavaScriptSerializer().Deserialize<Diary>(Encoding.UTF8.GetString(plain));
             if(d.Notes==null||d.Notes.Length>900||d.Friend==null||d.Friend.Length>12||d.Follow==null||d.Next==null||d.Next.Length>10||d.Follow.Length>60)throw new IOException();
+            if(d.UpdateRoute<0||d.UpdateRoute>=Updater.Names.Length)d.UpdateRoute=0;
             if(d.Side!=158&&d.Side!=218&&d.Side!=282)d.Side=218;
             Current=d;
         }catch{PathName=null;MessageBox.Show("无法解密陪伴记录。已保留原文件，本次不再写入。");}
@@ -206,7 +207,7 @@ internal sealed partial class Chat {
             }
             Clean();DiaryFields();
         });
-        Click("Update",UpdateClick);
+        UpdateChoices();
         Get<TextBlock>("BuildLabel").Text="当前 v"+Updater.Current.ToString(3)+"  ·  GitHub 正式版";
     }
     void DiaryFields(){

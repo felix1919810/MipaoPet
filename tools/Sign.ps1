@@ -23,5 +23,7 @@ try{
   $sig=$rsa.SignData($msg,'SHA256')
   if(!$rsa.VerifyData($msg,'SHA256',$sig)){throw 'Signature failed'}
   [IO.File]::WriteAllBytes("$file.sig",$sig)
+  $descriptor=$tag+'|'+$hash+'|'+[Convert]::ToBase64String($sig)
+  [IO.File]::WriteAllText((Join-Path $root 'release\Mipao-update.txt'),$descriptor,[Text.Encoding]::ASCII)
   Write-Host "$tag signed $hash"
 }finally{$rsa.Dispose()}

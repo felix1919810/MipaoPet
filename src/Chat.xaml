@@ -111,7 +111,11 @@
     <Border Background="#E6EDFF" Padding="10" CornerRadius="12" Margin="0,10,0,0">
      <StackPanel>
       <DockPanel><Button DockPanel.Dock="Right" Name="Update" Background="#4168E6" Foreground="White" Content="一键更新"/><TextBlock Name="BuildLabel" VerticalAlignment="Center" FontSize="13" Foreground="#345798"/></DockPanel>
-      <TextBlock Name="UpdateInfo" Text="点击检查并安装签名新版，下次启动生效。" Margin="0,5,0,0" Foreground="#50688D"/>
+      <DockPanel Margin="0,10,0,0">
+       <TextBlock Text="更新线路" Foreground="#345798" VerticalAlignment="Center" Margin="0,0,10,0"/>
+       <ComboBox Name="UpdateRoute" MinHeight="30" FontSize="13" Padding="7,4" VerticalContentAlignment="Center" ToolTip="自动：GitHub → gh-proxy.com → ghproxy.net。手动选定后只走该线路。"/>
+      </DockPanel>
+      <TextBlock Name="UpdateInfo" Text="自动模式先直连，失败后尝试第三方加速。所有线路都校验签名。" Margin="0,7,0,0" LineHeight="18" Foreground="#50688D"/>
      </StackPanel>
     </Border>
     <TextBlock Text="桌宠昵称" FontWeight="SemiBold" FontSize="14" Margin="0,14,0,6"/>

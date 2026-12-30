@@ -20,6 +20,25 @@ $swap=$t.GetMethod('Swap',[Reflection.BindingFlags]'Static,NonPublic')
 $check=$t.GetMethod('CheckFile',[Reflection.BindingFlags]'Static,NonPublic')
 $replace=[Delegate]::CreateDelegate([Action[string,string,string,byte[]]],$swap)
 $validate=[Delegate]::CreateDelegate([Action[string,string,byte[]]],$check)
+$descriptor=$t.GetMethod('Descriptor',[Reflection.BindingFlags]'Static,NonPublic')
+$meta=[IO.File]::ReadAllBytes((Join-Path $root 'release\Mipao-update.txt'))
+$candidate=$descriptor.Invoke($null,(,$meta))
+$fields=[Reflection.BindingFlags]'Instance,NonPublic'
+$remoteTag=$candidate.GetType().GetField('Tag',$fields).GetValue($candidate)
+$remoteSig=$candidate.GetType().GetField('Signature',$fields).GetValue($candidate)
+if($remoteTag -cne $tag -or [Convert]::ToBase64String($remoteSig) -cne [Convert]::ToBase64String($sig)){throw 'Metadata mismatch'}
+$validate.Invoke($stage,$remoteTag,$remoteSig)
+$changed=$meta.Clone()
+$index=$tag.Length+1
+$changed[$index]=if($changed[$index] -eq 48){49}else{48}
+$blocked=$false
+try{$null=$descriptor.Invoke($null,(,$changed))}
+catch{
+    if($_.Exception.GetBaseException() -isnot [Security.Cryptography.CryptographicException]){throw}
+    $blocked=$true
+}
+if(!$blocked -or (Test-Path $backup) -or (Get-FileHash $prior).Hash -ne $orig){throw 'Changed metadata was not rejected safely'}
+Write-Host 'PASS: signed mirror metadata bound to release; changed digest rejected.'
 function Reject([byte[]]$testSig){
     $blocked=$false
     try{$replace.Invoke($stage,$prior,$tag,$testSig)}

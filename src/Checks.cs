@@ -126,7 +126,40 @@ internal static class Checks {
         scene.Background=new LinearGradientBrush(Color.FromRgb(222,239,255),Color.FromRgb(240,235,255),0);
         scene.UpdateLayout();Png(scene,"walls.png",width,height);
     }
+    static async Task UpdateTests(){
+        const string url="https://github.com/felix1919810/MipaoPet/releases/";
+        Expect(Updater.Url(1,"v1.5.1",Updater.Package)==url+"download/v1.5.1/Mipao-Setup.exe","direct package");
+        Expect(Updater.Url(2,null,"Mipao-update.txt")=="https://gh-proxy.com/"+url+"latest/download/Mipao-update.txt","mirror discovery");
+        var origin=new Uri(Updater.Url(3,"v1.5.1",Updater.Package));
+        Expect(origin.Host=="ghproxy.net","second mirror");
+        Expect(Updater.Redirect(3,origin,new Uri("https://release-assets.githubusercontent.com/a")).Host=="ghproxy.net","keep mirror");
+        foreach(string s in new[]{"http://github.com/x","https://ghproxy.net.bad.invalid/file","https://unrelated.invalid/x","https://ghproxy.net/https://other.invalid/"}){
+            bool denied=false;try{Updater.Redirect(3,origin,new Uri(s));}catch(InvalidDataException){denied=true;}
+            Expect(denied,"redirect rejection");
+        }
+        string tried="";
+        var winner=await Updater.TryRoutes(0,i=>{
+            tried+=i;
+            if(i==1)throw new TaskCanceledException();
+            if(i==2)throw new System.Net.Http.HttpRequestException();
+            return Task.FromResult(new Updater.Candidate{Route=i});
+        });
+        Expect(tried=="123"&&winner.Route==3,"fallback order");
+        tried="";bool failed=false;
+        try{await Updater.TryRoutes(2,i=>{tried+=i;throw new IOException();});}
+        catch(ApplicationException){failed=true;}
+        Expect(failed&&tried=="2","manual route stays pinned");
+        tried="";failed=false;
+        try{await Updater.TryRoutes(0,i=>{tried+=i;throw new CryptographicException();});}
+        catch(CryptographicException){failed=true;}
+        Expect(failed&&tried=="1","signature failure is terminal");
+        failed=false;
+        try{Updater.Descriptor(Encoding.ASCII.GetBytes("v1.5.1|"+new string('0',64)+"|"+new string('A',512)));}
+        catch(CryptographicException){failed=true;}
+        Expect(failed,"reject forged release metadata");
+    }
     static async Task Dialog(){
+        await UpdateTests();
         var serializer=new JavaScriptSerializer();
         const string spoken="泡泡说：\"星贝湾\"\n第 2 行";
         string request=Brain.Payload(new[]{new Round{Q="哪里",A=spoken}},"再说一次",null);
@@ -256,6 +289,12 @@ internal static class Checks {
         }finally{File.Delete(prefs);}
         try{
             Diary.Load(record);
+            var routes=(ComboBox)root.FindName("UpdateRoute");
+            Expect(routes.Items.Count==4&&routes.SelectedIndex==0,"auto mode default");
+            routes.SelectedIndex=3;
+            Diary.Load(record);Expect(Diary.Current.UpdateRoute==3,"saved mirror");
+            routes.SelectedIndex=0;
+            File.Delete(record);Diary.Load(record);
             Action<string> click=id=>((Button)root.FindName(id)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var card=(Border)root.FindName("Proposal");
             input.Text="脸红";click("Send");

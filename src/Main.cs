@@ -9,7 +9,7 @@ using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 using System.Reflection;
 [assembly:AssemblyTitle("米泡 · 鲸鱼娘")]
-[assembly:AssemblyVersion("1.5.0.0")]
+[assembly:AssemblyVersion("1.5.1.0")]
 namespace Mipao {
 internal static class Program {
     const string Single=@"Local\MipaoPet_Run_v1",StopEvent=@"Local\MipaoPet_Exit_v1";
@@ -73,9 +73,11 @@ internal static class Program {
         try{
             if(args.Length==1&&args[0]=="--check")return Checks.Run();
             if(args.Length==1&&args[0]=="--remove")return Remove();
-            if(args.Length==1&&args[0]=="--probe-release"){
+            if((args.Length==1||args.Length==2)&&args[0]=="--probe-release"){
+                int route=args.Length==1?1:Array.IndexOf(new[]{"auto","direct","mirror1","mirror2"},args[1]);
+                if(route<0)return 2;
                 System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
-                try{Updater.Probe().GetAwaiter().GetResult();return 0;}catch{return 5;}
+                try{Updater.Probe(route).GetAwaiter().GetResult();return 0;}catch{return 5;}
             }
             if(args.Length==1&&args[0]=="--check-signature"){
                 try{Updater.CheckFile(Self,"v"+Updater.Current.ToString(3),File.ReadAllBytes(Self+".sig"));return 0;}catch{return 6;}

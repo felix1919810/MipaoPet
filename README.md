@@ -12,7 +12,8 @@
 - 单击贴贴，双击聊天，右键设置。拖到边缘探头。试试「转圈」「抱抱」「藏饭碗」「25分钟后提醒我喝水」。
 - 试试「脸红」「眨眼」「惊讶」。说话时嘴型跟着文字节奏变化，遇到标点会停顿，不会播放语音。普通害羞和藏饭碗是两套动作。
 - Ctrl + Alt + M 聊天；Ctrl + Alt + S 框选截图。先预览，确认后才发送。
-- 设置 → 一键更新。只接收本仓库最新正式版，不跟踪每次提交。安装后当前会话继续，托盘退出并重新打开生效。v1.2.1 及更早的版本需先手动升级一次。若 v1.3.0 提示 GitHub 限流，可手动安装 v1.3.1 或更高版本。
+- 设置 → 更新线路 → 一键更新。默认自动切换：GitHub → gh-proxy.com → ghproxy.net，可手选单条线路并记住。后两条为第三方下载代理，检查版本和下载安装包都走所选线路。签名不匹配会停止，不会通过换线跳过验证。
+- 只接收本仓库最新正式版，不跟踪每次提交。安装后当前会话继续，托盘退出并重新打开生效。v1.2.1 及更早的版本需先手动升级一次。若 v1.3.0 提示 GitHub 限流，可手动安装 v1.3.1 或更高版本。
 
 ![离线聊天和动作](docs/preview.png)
 
@@ -45,12 +46,12 @@ DSH 是独立可选入口。若已安装但未识别，到设置 → 选择 DSH�
 
 ## 维护者发布
 
-1. 修改 src/Main.cs 中 AssemblyVersion（例 1.5.1.0），同步说明，提交并推送 main。
+1. 修改 src/Main.cs 中 AssemblyVersion（例 1.5.2.0），同步说明，提交并推送 main。
 2. 在初次签名的 Windows 用户和机器上，依次运行 `powershell.exe -NoProfile -File build.ps1` 和 `powershell.exe -NoProfile -File tools\Sign.ps1`。不要再次初始化密钥。
-3. 打开 [新建 Release](https://github.com/felix1919810/MipaoPet/releases/new)，使用匹配的标签 v1.5.1，上传同一次构建的 Mipao-Setup.exe、Mipao-Setup.exe.sig 和 Mipao-Windows.zip，设为最新正式版。不要复用旧标签或覆盖既有资产。
-4. 发布后执行安装程序的 --probe-release 检查，退出码 0 表示客户端读取到了匹配版本并验证了公开安装包签名。此命令不会安装。
+3. 打开 [新建 Release](https://github.com/felix1919810/MipaoPet/releases/new)，使用匹配的标签 v1.5.2，上传同一次构建的 Mipao-Setup.exe、Mipao-Setup.exe.sig、Mipao-update.txt 和 Mipao-Windows.zip，设为最新正式版。不要复用旧标签或覆盖既有资产。
+4. 发布后执行安装程序的 --probe-release 检查，退出码 0 表示客户端读取到了匹配版本并验证了公开安装包签名。再分别使用 `--probe-release mirror1`、`--probe-release mirror2` 和 `--probe-release auto` 检查线路。这些命令不会安装。
 5. 可用 `powershell.exe -NoProfile -File tools\Test-Upgrade.ps1 -Previous 旧版安装包路径` 检查拒绝篡改和替换旧文件。
 
-更新源固定为本仓库的 GitHub Releases。客户端内置公开验签密钥，校验仓库、标签、文件名及 SHA-256 绑定的 RSA 签名，拒绝降级。这不是 Windows Authenticode 签名。上次安装备份为 %LOCALAPPDATA%\MipaoPet\Mipao.previous。如需恢复，先退出桌宠，将现版另存，把备份恢复为 Mipao.exe。
+更新源固定为本仓库的 GitHub Releases。加速线路从最新正式版读取 Mipao-update.txt（ASCII：版本|SHA-256|Base64 签名）。它使用和安装包相同的签名；验签后才接受版本，再核验下载的安装包。代理可能缓存旧版本，不保证同步时效。客户端内置公开验签密钥，校验仓库、标签、文件名及 SHA-256 绑定的 RSA 签名，拒绝降级。这不是 Windows Authenticode 签名。上次安装备份为 %LOCALAPPDATA%\MipaoPet\Mipao.previous。如需恢复，先退出桌宠，将现版另存，把备份恢复为 Mipao.exe。
 
 **签名私钥只保存在首次发布机器的 Windows 当前用户密钥容器，不在仓库中，不可导出。** 不要删除该用户配置或重建密钥；更换机器前需要用旧密钥发布信任新密钥的过渡版本。丢失密钥后用户需手动安装新的可信版本。
