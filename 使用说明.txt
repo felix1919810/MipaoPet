@@ -1,4 +1,4 @@
-﻿米泡   /   鲸鱼娘的桌面小屋    v1.5.3   ·   Windows 10 / 11
+﻿米泡   /   鲸鱼娘的桌面小屋    v1.5.4   ·   Windows 10 / 11
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 01   见面吧
@@ -73,9 +73,12 @@ DSH 任务：可选，需自己已安装并配置支持 headless 的 DeepSeek Ha
 未识别时：设置 → DSH → 选安装目录，选择含 dsh.cmd 或 dsh-desktop 的文件夹。
 「选安装目录」只显示文件夹；「选文件」默认显示全部文件，可选 dsh.exe、dsh.cmd、
 标准 npm dsh.ps1 或桌面版 EXE。也可粘贴完整路径（允许带引号）并按回车。
-桌面版 EXE 只用来定位配套命令行，不能用安装包代替。识别路径不等于已经登录。
+官方 Electron 版可直接选 DeepSeek Harness.exe，不要选 Uninstall DeepSeek Harness.exe。
+米泡识别同目录 resources 下的 app.asar 和 runtime，按内置命令行方式启动。
+点「测试入口」并确认，将只检查 headless 帮助，不提交任务。通过不代表账号已登录。
+若提示缺少组件，检查桌面版安装是否完整，不需要自行解包 app.asar。
 更换安装位置后可点「恢复自动识别」。
-不会直接执行 .cmd / .ps1 脚本，只解析受支持的 Node 启动入口。
+不直接执行 .cmd / .ps1；支持标准 Node 和 Electron 入口。
 仅在子进程设置 DSH_PERMISSION_MODE=read-only，不改动 DSH 的全局设置。
 使用 --profile headless --permission-mode read-only -
 通过标准输入发送本次任务，不发送过往记录、截图和在桌宠中保存的密钥。

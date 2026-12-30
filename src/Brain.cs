@@ -175,7 +175,43 @@ internal static class Brain {
 // DSH is a user-installed host. Recognize the Desktop node launcher without running a shell.
 internal sealed class Dsh {
     internal string Exe,Script;
-    internal string Label {get{return Exe+(Script==null?"":"\n"+Script);}}
+    // Match the Windows Electron CLI contract from apps/desktop/cli/dsh.cmd.
+    // The portion under app.asar is a virtual Electron path, not a Windows file.
+    const string DesktopName="DeepSeek Harness.exe";
+    const string HostEntry=@"resources\app.asar\dsh\node_modules\@deepseek-ai\dsh-desktop-host\lib\cli.js";
+    const string Shim=@"resources\runtime\cli\bin\dsh.cmd";
+    internal bool Electron;
+    internal string Unavailable;
+    internal string Label{
+        get{
+            if(Electron)return "DeepSeek Harness · Electron\n"+Exe;
+            return Exe+(Script==null?"":"\n"+Script);
+        }
+    }
+    static Dsh Harness(string dir){
+        string root=dir.TrimEnd('\\');
+        foreach(string suffix in new[]{@"\resources\runtime\cli\bin",@"\resources\runtime\cli",@"\resources\runtime",@"\resources"}){
+            if(!root.EndsWith(suffix,StringComparison.OrdinalIgnoreCase))continue;
+            string parent=root.Substring(0,root.Length-suffix.Length)+"\\";
+            if(File.Exists(Path.Combine(parent,DesktopName)))root=parent;
+            break;
+        }
+        if(root.Length==2&&root[1]==':')root+="\\";
+        string exe=Path.Combine(root,DesktopName);
+        if(!File.Exists(exe))return null;
+        string archive=Path.Combine(root,@"resources\app.asar");
+        string runtime=Path.Combine(root,@"resources\runtime");
+        var d=new Dsh{Exe=exe,Electron=true,Script=Path.Combine(root,HostEntry)};
+        if(!File.Exists(archive)||new FileInfo(archive).Length==0)
+            d.Unavailable="缺少 resources\\app.asar，请确认选中的是已安装的主程序。";
+        else if(!Directory.Exists(runtime))
+            d.Unavailable="缺少 resources\\runtime，请检查桌面版安装是否完整。";
+        return d;
+    }
+    internal string Status(bool manual){
+        if(Unavailable!=null)return (manual?"已选择":"已发现")+"桌面程序："+Exe+"\n"+Unavailable;
+        return (manual?"已选择":"自动识别")+" · "+Label+"\n可点「测试入口」检查命令行。DSH 使用自己的登录配置。";
+    }
     static string Preference {get{return Home.FileAt("dsh-path.txt");}}
     internal static bool Manual {get{return File.Exists(Preference);}}
     static bool Local(string p){
@@ -237,6 +273,8 @@ internal sealed class Dsh {
     }
     static Dsh InDirectory(string dir){
         if(!Directory.Exists(dir))return null;
+        var harness=Harness(dir);
+        if(harness!=null&&harness.Unavailable==null)return harness;
         foreach(string sub in new[]{"dsh-desktop","", @"resources\dsh-desktop","resources",@"resources\app"}){
             var pair=Bundle(Path.Combine(dir,sub));
             if(pair!=null)return pair;
@@ -249,7 +287,7 @@ internal sealed class Dsh {
                 if(cli!=null)return cli;
             }
         }
-        return null;
+        return harness;
     }
     internal static Dsh Resolve(string path){
         try{
@@ -258,6 +296,11 @@ internal sealed class Dsh {
             if(Directory.Exists(path))return InDirectory(path);
             if(!File.Exists(path))return null;
             string dir=Path.GetDirectoryName(path),name=Path.GetFileName(path);
+            if(name.Equals(DesktopName,StringComparison.OrdinalIgnoreCase))return Harness(dir);
+            if(path.EndsWith("\\"+Shim,StringComparison.OrdinalIgnoreCase)){
+                var installed=Harness(dir);
+                if(installed!=null)return installed;
+            }
             if(Launchers.Contains(name,StringComparer.OrdinalIgnoreCase)){
                 if(name.Equals("dsh.exe",StringComparison.OrdinalIgnoreCase)){
                     var desktop=Bundle(Path.Combine(dir,"dsh-desktop"))??Bundle(dir)??Bundle(Path.Combine(dir,@"resources\dsh-desktop"));
@@ -265,14 +308,17 @@ internal sealed class Dsh {
                 }
                 return Launcher(path);
             }
-            // Desktop builds can rename their GUI. An EXE is a location hint, not permission to run it.
+            if(name.StartsWith("uninstall",StringComparison.OrdinalIgnoreCase)||
+               name.Equals("elevate.exe",StringComparison.OrdinalIgnoreCase))return null;
+            // An EXE is a location hint, not permission to run arbitrary programs.
             if(!name.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))return null;
             if(name.Equals("node.exe",StringComparison.OrdinalIgnoreCase)&&
                dir.EndsWith(@"\vendor\node",StringComparison.OrdinalIgnoreCase)){
                 var nearby=Bundle(Path.GetFullPath(Path.Combine(dir,@"..\..")));
                 if(nearby!=null)return nearby;
             }
-            return InDirectory(dir);
+            var sibling=InDirectory(dir);
+            return sibling!=null&&sibling.Electron?null:sibling;
         }catch(Exception){return null;}
     }
     internal static void SelectPath(string path){
@@ -284,7 +330,7 @@ internal sealed class Dsh {
         if(normalized==null||(!File.Exists(normalized)&&!Directory.Exists(normalized)))
             throw new ApplicationException("没找到这个本机路径，请复制安装目录或文件的完整路径。");
         if(Resolve(normalized)==null)
-            throw new ApplicationException("路径存在，但没有找到可用的 DSH 命令行入口。请选择含 dsh.cmd、dsh.exe 或 dsh-desktop 子目录的安装目录，而不是安装包。");
+            throw new ApplicationException("路径存在，但没有找到可用的 DSH 命令行入口。请选择 DeepSeek Harness.exe 或含 dsh.cmd、dsh.exe 的安装目录，不要选择卸载程序。");
         string tmp=preference+"."+Guid.NewGuid().ToString("N")+".tmp";
         try{
             File.WriteAllText(tmp,normalized,new UTF8Encoding(false));
@@ -323,18 +369,32 @@ internal sealed class Dsh {
         foreach(var home in new[]{local,Path.Combine(local,"Programs"),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)})
             if(Local(home))foreach(string name in Apps)yield return Path.Combine(home,name);
     }
+    internal static IEnumerable<string> StandardRoots(){
+        // Only exact known install paths on local fixed drives. No recursive drive scan.
+        foreach(var drive in DriveInfo.GetDrives()){
+            bool local=false;
+            try{local=drive.DriveType==DriveType.Fixed;}catch(IOException){}
+            if(!local)continue;
+            foreach(var name in new[]{"deepseek","DeepSeek Harness"}){
+                string file=Path.Combine(drive.RootDirectory.FullName,name,DesktopName);
+                if(File.Exists(file))yield return file;
+            }
+        }
+    }
     internal static Dsh Find(){
         try{return Locate();}catch(Exception){return null;}
     }
     static Dsh Locate(){
         if(Manual)return ReadChoice(Preference);
+        Dsh incomplete=null;
         foreach(string root in Folders()){
             if(!Directory.Exists(root))continue;
             foreach(string file in Launchers){
                 var path=Path.Combine(root,file);
                 if(!File.Exists(path))continue;
                 var cli=Resolve(path);
-                if(cli!=null)return cli;
+                if(cli!=null&&cli.Unavailable==null)return cli;
+                if(cli!=null)incomplete=cli;
             }
         }
         foreach(string name in Apps){
@@ -344,16 +404,20 @@ internal sealed class Dsh {
                     using(p){try{if(found==null)found=Resolve(p.MainModule.FileName);}catch(Exception){}}
                 }
             }catch(Exception){}
-            if(found!=null)return found;
+            if(found!=null&&found.Unavailable==null)return found;
+            if(found!=null)incomplete=found;
         }
-        foreach(var path in Installed().Distinct(StringComparer.OrdinalIgnoreCase)){
+        foreach(var path in Installed().Concat(StandardRoots()).Distinct(StringComparer.OrdinalIgnoreCase)){
             var cli=Resolve(path);
-            if(cli!=null)return cli;
+            if(cli!=null&&cli.Unavailable==null)return cli;
+            if(cli!=null)incomplete=cli;
         }
-        return null;
+        return incomplete;
     }
     internal static readonly string Args="--profile headless --permission-mode read-only -";
     internal static string Failure(int code,string details){
+        if(Regex.IsMatch(details,"MODULE_NOT_FOUND|Cannot find module|Cannot find package",RegexOptions.IgnoreCase))
+            return "已找到桌面程序，但内置 CLI 模块不可用。请检查版本或单独选择 dsh.cmd。";
         if(Regex.IsMatch(details,"MISSING_CREDENTIAL|no API key|missing API key",RegexOptions.IgnoreCase))
             return "已启动 DSH，但它的 headless 模式没有可用凭据。请在 DSH 中检查当前模型的账号或密钥。桌宠不会自动转交保存的 Key。";
         if(Regex.IsMatch(details,"permissionPresets|defaultPreset|permission.mode|unknown option",RegexOptions.IgnoreCase))
@@ -365,34 +429,67 @@ internal sealed class Dsh {
         while((n=s.Read(buf,0,buf.Length))>0)if(keep&&b.Length<12000)b.Append(buf,0,Math.Min(n,12000-b.Length));
         return b.ToString().Trim();
     }
-    internal async Task<string> Run(string question,CancellationToken token){
+    internal ProcessStartInfo StartInfo(string dir,bool probe){
+        if(Unavailable!=null)throw new ApplicationException(Unavailable);
+        if(Electron){
+            var now=Harness(Path.GetDirectoryName(Exe));
+            if(now==null||now.Unavailable!=null||!String.Equals(Exe,now.Exe,StringComparison.OrdinalIgnoreCase)||
+               !String.Equals(Script,now.Script,StringComparison.OrdinalIgnoreCase))
+                throw new ApplicationException("桌面版入口已经变化，请重新选择 DeepSeek Harness.exe。");
+        }
+        string args=(Electron?"--expose-internals ":"")+(Script==null?"":"\""+Script+"\" ")+
+                    (probe?"--profile headless --help":Args);
+        var info=new ProcessStartInfo(Exe,args){
+            UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,
+            StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8,WorkingDirectory=dir
+        };
+        if(Electron)info.EnvironmentVariables["ELECTRON_RUN_AS_NODE"]="1";
+        if(probe)info.EnvironmentVariables.Remove("DEEPSEEK_API_KEY");
+        info.EnvironmentVariables["DSH_PERMISSION_MODE"]="read-only";
+        return info;
+    }
+    internal Task<string> Run(string question,CancellationToken token){
+        return Execute(question,token,false);
+    }
+    internal async Task Probe(CancellationToken token){
+        string help=await Execute(null,token,true);
+        if(!Regex.IsMatch(help,@"\bheadless\b",RegexOptions.IgnoreCase)||!help.Contains("--permission-mode"))
+            throw new ApplicationException("未识别到支持只读任务的 headless 帮助信息。请检查 DSH 版本。");
+    }
+    async Task<string> Execute(string question,CancellationToken token,bool probe){
+        if(Unavailable!=null)throw new ApplicationException(Unavailable);
+        token.ThrowIfCancellationRequested();
         Home.Ensure();
         string dir=Home.FileAt("Tasks");
         Directory.CreateDirectory(dir);
         if((File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)throw new IOException();
         using(var p=new Process()){
-            p.StartInfo=new ProcessStartInfo(Exe,(Script==null?"":"\""+Script+"\" ")+Args){
-                UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,
-                StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8,WorkingDirectory=dir
-            };
-            // Align bootstrap defaults with the CLI preset, in this child only.
-            p.StartInfo.EnvironmentVariables["DSH_PERMISSION_MODE"]="read-only";
+            p.StartInfo=StartInfo(dir,probe);
             token.ThrowIfCancellationRequested();
             p.Start();
             using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(token)){
-                timeout.CancelAfter(90000);
+                timeout.CancelAfter(probe?20000:90000);
                 using(timeout.Token.Register(delegate{try{if(!p.HasExited)p.Kill();}catch{}})){
                     try{
                         var answer=Task.Run(()=>Drain(p.StandardOutput,true));
                         var err=Task.Run(()=>Drain(p.StandardError,true));
-                        var bytes=Encoding.UTF8.GetBytes("你的名字是「"+Nick.Current+"」。用自然简洁的中文回答。你在只读模式下，只完成本次任务；不要声称执行了写入或桌面操作。\n用户本次任务：\n"+question);
-                        await p.StandardInput.BaseStream.WriteAsync(bytes,0,bytes.Length,timeout.Token);
+                        if(!probe){
+                            var bytes=Encoding.UTF8.GetBytes("你的名字是「"+Nick.Current+"」。用自然简洁的中文回答。你在只读模式下，只完成本次任务；不要声称执行了写入或桌面操作。\n用户本次任务：\n"+question);
+                            await p.StandardInput.BaseStream.WriteAsync(bytes,0,bytes.Length,timeout.Token);
+                        }
                         p.StandardInput.Close();
-                        await Task.Run(()=>p.WaitForExit());
-                        timeout.Token.ThrowIfCancellationRequested();
+                        var exited=Task.Run(()=>p.WaitForExit());
+                        var all=Task.WhenAll(exited,answer,err);
+                        var deadline=new TaskCompletionSource<bool>();
+                        using(timeout.Token.Register(()=>deadline.TrySetResult(true))){
+                            await Task.WhenAny(all,deadline.Task);
+                            timeout.Token.ThrowIfCancellationRequested();
+                            await all;
+                        }
                         string details=await err;
                         string result=await answer;
                         if(p.ExitCode!=0)throw new ApplicationException(Failure(p.ExitCode,details));
+                        if(probe)return result+"\n"+details;
                         if(result.Length==0)throw new ApplicationException("DSH 没有返回正文。");
                         return result;
                     }finally{try{if(!p.HasExited)p.Kill();}catch{}}
@@ -402,5 +499,3 @@ internal sealed class Dsh {
     }
 }
 }
-
-

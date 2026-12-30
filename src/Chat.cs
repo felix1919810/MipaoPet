@@ -48,6 +48,7 @@ internal sealed partial class Chat : Window {
         secret.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Enter){e.Handled=true;if(!e.IsRepeat)SaveKey();}};
         secret.PasswordChanged+=delegate{Visible("KeyPlaceholder",secret.Password.Length==0&&keyConfigured);};
         Click("TryKey",TryKey);
+        Click("TestDsh",TestDsh);
         Click("PickDsh",()=>ChooseDsh("file"));Click("AutoDsh",()=>ChooseDsh("auto"));
         Click("PickDshFolder",()=>ChooseDsh("directory"));Click("ApplyDsh",()=>ChooseDsh("text"));
         Get<TextBox>("DshPath").PreviewKeyDown+=(s,e)=>{
@@ -120,12 +121,32 @@ internal sealed partial class Chat : Window {
         try{
             var cli=await Task.Run(()=>Dsh.Find());
             if(id!=scanId||pet.Quitting)return;
-            label.Foreground=ColorOf(cli==null?"#95542E":"#197364");
+            label.Foreground=ColorOf(cli==null||cli.Unavailable!=null?"#95542E":"#197364");
             label.Text=cli==null?
                 (Dsh.Manual?"上次选择的路径已不可用，请重新选择或恢复自动识别。":"没找到可用的 DSH 入口。可直接选安装目录，或粘贴完整路径。"):
-                (Dsh.Manual?"✓ 手动选择":"✓ 自动识别")+" · 将使用以下命令行入口\n"+cli.Label+
-                "\n只在提交任务并确认后启动，使用 DSH 自己的登录配置。";
+                cli.Status(Dsh.Manual);
         }catch{if(id==scanId)label.Text="自动查找失败，请手动选择安装目录。";}
+    }
+    async void TestDsh(){
+        if(Busy||writing||taking)return;
+        var cli=Dsh.Find();
+        if(cli==null){CliState();return;}
+        if(cli.Unavailable!=null){Note(cli.Unavailable);return;}
+        if(MessageBox.Show(this,"只检查下方程序的 headless 命令帮助，不提交聊天、截图或模型请求。\n\n"+cli.Label+
+           "\n\n请只运行你信任的程序。","测试 DSH 入口",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        int id=++scanId;
+        var label=Get<TextBlock>("Cli");var button=Get<Button>("TestDsh");
+        button.IsEnabled=false;label.Text="正在检查 headless 入口…";
+        cancel=new CancellationTokenSource();
+        string error=null;
+        try{await cli.Probe(cancel.Token);}
+        catch(OperationCanceledException){error="入口测试已停止或超时。";}
+        catch(ApplicationException e){error=e.Message;}
+        catch(Exception){error="无法启动 DSH，请检查安装文件及运行权限。";}
+        finally{cancel.Dispose();cancel=null;button.IsEnabled=true;}
+        if(pet.Quitting||id!=scanId)return;
+        label.Foreground=ColorOf(error==null?"#197364":"#95542E");
+        label.Text=(error??"✓ 命令行入口正常 · 未测试账号或余额。")+"\n"+cli.Label;
     }
     internal static Microsoft.Win32.OpenFileDialog DshFiles(){
         return new Microsoft.Win32.OpenFileDialog{
@@ -299,6 +320,7 @@ internal sealed partial class Chat : Window {
         }else{
             cli=Dsh.Find();
             if(cli==null){Reply("桌宠未识别 DSH 入口。去设置 → DSH → 选安装目录，或粘贴完整路径并应用。");return;}
+            if(cli.Unavailable!=null){Reply(cli.Unavailable);return;}
             if(MessageBox.Show(this,"只向下方 DSH 提交本次任务。会请求只读权限，但它可能读取文件、联网、留存会话并计费。只运行信任的程序和任务。\n\n"+cli.Label+"\n\n"+q.Substring(0,Math.Min(160,q.Length)),"确认调用本机 DSH",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         }
         cancel=new CancellationTokenSource();

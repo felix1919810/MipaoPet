@@ -136,7 +136,10 @@
     </Grid>
     <TextBlock Name="KeyStatus" Foreground="#516588" Margin="0,7,0,10" LineHeight="19"/>
     <StackPanel Orientation="Horizontal"><Button Name="Save" Background="#4168E6" Foreground="White" Content="加密保存"/><Button Margin="6,0" Name="TryKey" Content="测试连接"/><Button Name="Forget" Content="删除本机密钥"/></StackPanel>
-    <TextBlock Text="DSH · 独立只读任务" FontWeight="SemiBold" FontSize="14" Margin="0,16,0,6"/>
+    <DockPanel Margin="0,16,0,6">
+     <Button DockPanel.Dock="Right" Name="TestDsh" Content="测试入口" Padding="10,5" ToolTip="仅查看 headless 命令帮助，不提交聊天"/>
+     <TextBlock Text="DSH · 独立只读任务" FontWeight="SemiBold" VerticalAlignment="Center" FontSize="14"/>
+    </DockPanel>
     <TextBlock Name="Cli" Foreground="#516588" Margin="0,0,0,8" LineHeight="19"/>
     <WrapPanel Margin="0,0,0,5">
      <Button Name="PickDshFolder" Content="选安装目录" Background="#4168E6" Foreground="White" Padding="9,7"/>

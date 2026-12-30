@@ -89,7 +89,48 @@ internal static class Checks {
             Expect(Dsh.Resolve(exe).Exe==exe&&Dsh.Resolve(shim)==null,"resolve without executing");
         }finally{File.Delete(exe);File.Delete(shim);Directory.Delete(temp);}
     }
+    static void CheckHarness(){
+        string root=Path.Combine(Path.GetTempPath(),"mipao Harness "+Guid.NewGuid().ToString("N"));
+        string dir=Path.Combine(root,"deepseek"),exe=Path.Combine(dir,"DeepSeek Harness.exe");
+        string res=Path.Combine(dir,"resources"),runtime=Path.Combine(res,"runtime");
+        string archive=Path.Combine(res,"app.asar"),profile=Path.Combine(root,"choice.txt");
+        string bin=Path.Combine(runtime,@"cli\bin"),shim=Path.Combine(bin,"dsh.cmd");
+        string uninstaller=Path.Combine(dir,"Uninstall DeepSeek Harness.exe");
+        string script=Path.Combine(archive,@"dsh\node_modules\@deepseek-ai\dsh-desktop-host\lib\cli.js");
+        var dirs=new List<string>();
+        try{
+            foreach(var d in new[]{root,dir,res,runtime,Path.Combine(runtime,"cli"),bin})
+                dirs.Add(Directory.CreateDirectory(d).FullName);
+            // Layout fixtures only. Inspect launch parameters, never run these files.
+            foreach(var fixture in new[]{exe,uninstaller,shim})using(File.Create(fixture)){}
+            Dsh.SaveChoice("\""+exe+"\"",profile);
+            var selected=Dsh.ReadChoice(profile);
+            Expect(selected.Electron&&selected.Unavailable!=null&&File.ReadAllText(profile)==exe,"save desktop without false ready");
+            Expect(Dsh.Resolve(uninstaller)==null,"never select uninstaller");
+            File.WriteAllText(archive,"archive fixture");
+            foreach(string p in new[]{dir,exe,res,runtime,bin,shim,"\""+exe+"\""}){
+                var d=Dsh.Resolve(p);
+                Expect(d!=null&&d.Electron&&d.Unavailable==null&&d.Exe==exe&&d.Script==script,"Electron resolution");
+                var info=d.StartInfo(dir,false);
+                Expect(info.FileName==exe&&!info.UseShellExecute&&info.RedirectStandardInput&&info.CreateNoWindow,"direct process");
+                Expect(info.Arguments=="--expose-internals \""+script+"\" --profile headless --permission-mode read-only -","official Electron syntax");
+                Expect(info.EnvironmentVariables["ELECTRON_RUN_AS_NODE"]=="1"&&info.EnvironmentVariables["DSH_PERMISSION_MODE"]=="read-only","child mode");
+                var probe=d.StartInfo(dir,true);
+                Expect(probe.Arguments.EndsWith(" --profile headless --help")&&probe.EnvironmentVariables["DEEPSEEK_API_KEY"]==null,"offline probe");
+            }
+            var fromDisk=Dsh.ReadChoice(profile);
+            Expect(fromDisk.Unavailable==null&&fromDisk.Electron,"reopen saved EXE");
+            File.Delete(archive);
+            bool stopped=false;
+            try{fromDisk.StartInfo(dir,false);}catch(ApplicationException){stopped=true;}
+            Expect(stopped,"recheck missing ASAR before launch");
+        }finally{
+            foreach(string p in new[]{exe,uninstaller,archive,profile,shim})File.Delete(p);
+            dirs.Reverse();foreach(string d in dirs)Directory.Delete(d);
+        }
+    }
     static void CheckDshPicker(){
+        CheckHarness();
         var dialog=Chat.DshFiles();
         Expect(dialog.FilterIndex==1&&dialog.Filter.Split('|')[1]=="*.*"&&dialog.CheckFileExists&&!dialog.Multiselect,"show all files by default");
         var root=Path.Combine(Path.GetTempPath(),"鲸鱼 DSH "+Guid.NewGuid().ToString("N"));
@@ -290,7 +331,7 @@ internal static class Checks {
         var chat=pet.Chat;
         var root=(Border)chat.Content;
         Expect(root.FindName("PickDsh") is Button&&root.FindName("PickDshFolder") is Button&&
-               root.FindName("DshPath") is TextBox&&root.FindName("ApplyDsh") is Button,"DSH controls");
+               root.FindName("DshPath") is TextBox&&root.FindName("ApplyDsh") is Button&&root.FindName("TestDsh") is Button,"DSH controls");
         var feed=(StackPanel)root.FindName("Feed");
         var input=(TextBox)root.FindName("Input");
         input.Text="贴贴";
