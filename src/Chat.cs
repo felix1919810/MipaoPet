@@ -177,7 +177,7 @@ internal sealed partial class Chat : Window {
             }else if(source=="text")path=box.Text;
             else if(source!="auto")return;
             if(path!=null)box.Text=path;
-            Dsh.SelectPath(path);box.Clear();CliState();
+            Dsh.SelectPath(path);Get<CheckBox>("DshLogin").IsChecked=false;box.Clear();CliState();
         }catch(ApplicationException e){Note(e.Message);}
         catch{Note("未能更新 DSH 设置，请检查路径和目录权限。");}
     }
@@ -225,6 +225,8 @@ internal sealed partial class Chat : Window {
         if(Busy)return;
         if(mode!=m){DropPlan();CancelPrompt();DropOffer();memory.Clear();if(m!=1)Attach(null);}
         mode=m;
+        Visible("DshLogin",m==2);
+        if(m!=2)Get<CheckBox>("DshLogin").IsChecked=false;
         string[] names={"Offline","Online","Agent"};
         for(int i=0;i<3;i++){
             var b=Get<Button>(names[i]);b.Background=ColorOf(i==m?"#4168E6":"#E6EEFF");b.Foreground=i==m?Brushes.White:ColorOf("#345798");
@@ -233,7 +235,7 @@ internal sealed partial class Chat : Window {
         Get<TextBlock>("Hint").Text=new[]{"想和"+Nick.Current+"说点什么？","发给 DeepSeek，Shift + Enter 换行","本机指令，或交给 DSH 的只读任务"}[m];
         Get<System.Windows.Shapes.Ellipse>("Lamp").Fill=ColorOf(m==0?"#859ABD":m==1?"#30BFA0":"#EBA445");
         if(m==1&&!Home.Valid(Home.Key()))Add("在线聊天需要 API Key，点右上角齿轮就能设置哦。",false);
-        if(m==2)Add("本机指令由电脑助手处理。其他任务确认后交给 DSH（只读），不附带历史或截图。",false);
+        if(m==2)Add("本机指令由电脑助手处理。其他任务确认后交给 DSH（只读），不附带历史或截图。若只在 DSH 桌面版登录过，请勾选下方「使用 DSH 已保存的凭据」。",false);
     }
     internal void Add(string text,bool mine){
         var box=new TextBox{Text=text,IsReadOnly=true,IsReadOnlyCaretVisible=false,BorderThickness=new Thickness(0),Background=Brushes.Transparent,
@@ -312,7 +314,7 @@ internal sealed partial class Chat : Window {
         if(mode==0){input.Clear();Add(q,true);
             if(System.Text.RegularExpressions.Regex.IsMatch(q,"累|难过|烦|伤心|焦虑|压力"))pet.Act(Pose.Hug,5);
             Reply(Brain.Offline(q));return;}
-        Dsh cli=null;string key=null;
+        Dsh cli=null;string key=null;bool stored=false;
         if(mode==1){
             key=Home.Key();
             if(!Home.Valid(key)){Settings(true);secret.Focus();return;}
@@ -321,7 +323,9 @@ internal sealed partial class Chat : Window {
             cli=Dsh.Find();
             if(cli==null){Reply("桌宠未识别 DSH 入口。去设置 → DSH → 选安装目录，或粘贴完整路径并应用。");return;}
             if(cli.Unavailable!=null){Reply(cli.Unavailable);return;}
-            if(MessageBox.Show(this,"只向下方 DSH 提交本次任务。会请求只读权限，但它可能读取文件、联网、留存会话并计费。只运行信任的程序和任务。\n\n"+cli.Label+"\n\n"+q.Substring(0,Math.Min(160,q.Length)),"确认调用本机 DSH",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            stored=Get<CheckBox>("DshLogin").IsChecked==true;
+            string auth=stored?"本次允许 DSH 使用它已保存的凭据（优先于环境变量）。米泡不读取 DSH 的密钥。":"使用 DSH 原有命令行配置。";
+            if(MessageBox.Show(this,auth+"\n只向下方 DSH 提交本次任务。会请求只读权限，但它可能读取文件、联网、留存会话并计费。只运行信任的程序和任务。\n\n"+cli.Label+"\n\n"+q.Substring(0,Math.Min(160,q.Length)),"确认调用本机 DSH",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         }
         cancel=new CancellationTokenSource();
         var token=cancel.Token;
@@ -329,7 +333,7 @@ internal sealed partial class Chat : Window {
         bool answered=false;
         send.Content="停止";pet.Say("咕噜，正在想啦…");
         try{
-            string result=cli==null?await Brain.Ask(key,Brain.Payload(memory,q,pic),token,pic==null):await cli.Run(q,token);
+            string result=cli==null?await Brain.Ask(key,Brain.Payload(memory,q,pic),token,pic==null):await cli.Run(q,token,stored);
             token.ThrowIfCancellationRequested();
             if(cli==null){
                 var r=Reaction.ForChat(result,q);

@@ -32,7 +32,9 @@
 
 「记住 明天要考试」或 AI 提出的记忆会显示确认卡片，点「记下来」才写入小本子；设置中可以编辑或删除记忆。当前账户下的 key.bin 和 diary.bin 使用 Windows DPAPI 加密，宠物昵称为本地文本。聊天记录不写入桌宠配置。主动 AI 消息需另行开启，在在线模式白天最多 3 次/天、间隔至少 60 分钟，不自动截屏。可分别关闭主动陪伴与主动 API。
 
-DSH 是独立可选入口。设置 → DSH → **选文件**，可指定 `DeepSeek Harness.exe`；也可点 **选安装目录**，选择含主程序与 `resources` 的目录或含 dsh.cmd、dsh-desktop 的目录。也可直接粘贴路径并按回车。自动识别检查 PATH、运行中的桌面程序、常见 Windows 安装登记和安装目录。[官方 Electron 启动方式](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/cli/dsh.cmd)使用 `resources/app.asar` 内置的命令入口。仅子进程使用 Node 模式，不直接运行批处理。选中后可点「测试入口」：确认后查询 headless 帮助，不发模型请求。若移动过安装位置，可点「恢复自动识别」。识别到启动程序不等同于 headless 模式已有凭据。手动确认任务后使用本机已配置的只读 headless 模式及其凭据，不向它传递小本子、历史对话或截图。第三方服务与工具可能保存记录。
+DSH 是独立可选入口。设置 → DSH → **选文件**，可指定 `DeepSeek Harness.exe`；也可点 **选安装目录**，选择含主程序与 `resources` 的目录或含 dsh.cmd、dsh-desktop 的目录。也可直接粘贴路径并按回车。自动识别检查 PATH、运行中的桌面程序、常见 Windows 安装登记和安装目录。[官方 Electron 启动方式](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/cli/dsh.cmd)使用 `resources/app.asar` 内置的命令入口。仅子进程使用 Node 模式，不直接运行批处理。选中后可点「测试入口」：确认后查询 headless 帮助，不发模型请求。若移动过安装位置，可点「恢复自动识别」。识别到启动程序不等同于 headless 模式已有凭据。手动确认后仅以只读权限提交本次任务，不附带小本子、历史对话或截图。第三方服务与工具可能保存记录。
+
+**桌面能聊天，命令行却报缺少凭据？** 在「DSH 任务」勾选「使用 DSH 已保存的凭据」再发送。按 [DSH 的 headless 凭据说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.zh.md#credentials)，米泡仅在手动确认后通过 `--patch` 临时启用三个认证组件，DSH 自行解析已保存凭据（优先于环境）。临时 YAML 只含开关，任务结束后清理，不编辑 DSH 的配置，不读取 DSH 的密钥或传递米泡保存的 Key。切换出任务模式、更改入口或重启米泡后恢复未勾选。未勾选保持原 CLI 配置；失败不自动重试。
 
 ## 构建及自测
 

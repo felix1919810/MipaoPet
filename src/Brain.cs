@@ -210,7 +210,7 @@ internal sealed class Dsh {
     }
     internal string Status(bool manual){
         if(Unavailable!=null)return (manual?"已选择":"已发现")+"桌面程序："+Exe+"\n"+Unavailable;
-        return (manual?"已选择":"自动识别")+" · "+Label+"\n可点「测试入口」检查命令行。DSH 使用自己的登录配置。";
+        return (manual?"已选择":"自动识别")+" · "+Label+"\n「测试入口」只查命令行。使用桌面版账号请在「DSH 任务」勾选「使用 DSH 已保存的凭据」。";
     }
     static string Preference {get{return Home.FileAt("dsh-path.txt");}}
     internal static bool Manual {get{return File.Exists(Preference);}}
@@ -414,12 +414,37 @@ internal sealed class Dsh {
         }
         return incomplete;
     }
-    internal static readonly string Args="--profile headless --permission-mode read-only -";
-    internal static string Failure(int code,string details){
+    const string Profile="--profile headless";
+    const string TaskOptions=" --permission-mode read-only -";
+    internal const string Args=Profile+TaskOptions;
+    // Official headless credential overlay. Only DSH resolves its credentials.
+    internal sealed class LoginPatch:IDisposable{
+        const string Yaml="- id: credentials\n  disabled: false\n- id: authorization\n  disabled: false\n- id: deepseek-account\n  disabled: false\n";
+        readonly FileStream handle;
+        internal string FileName{get{return handle.Name;}}
+        internal LoginPatch(string dir){
+            string file=Path.Combine(dir,"mipao-auth-"+Guid.NewGuid().ToString("N")+".yml");
+            handle=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.Read);
+            try{
+                var data=Encoding.UTF8.GetBytes(Yaml);
+                handle.Write(data,0,data.Length);
+                handle.Flush();
+            }catch{Dispose();throw;}
+        }
+        public void Dispose(){
+            var name=handle.Name;
+            handle.Dispose();
+            try{File.Delete(name);}catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+    }
+    internal static string Failure(int code,string details,bool stored=false){
         if(Regex.IsMatch(details,"MODULE_NOT_FOUND|Cannot find module|Cannot find package",RegexOptions.IgnoreCase))
             return "已找到桌面程序，但内置 CLI 模块不可用。请检查版本或单独选择 dsh.cmd。";
-        if(Regex.IsMatch(details,"MISSING_CREDENTIAL|no API key|missing API key",RegexOptions.IgnoreCase))
-            return "已启动 DSH，但它的 headless 模式没有可用凭据。请在 DSH 中检查当前模型的账号或密钥。桌宠不会自动转交保存的 Key。";
+        if(Regex.IsMatch(details,@"MISSING_CREDENTIAL|no API key|missing API key",RegexOptions.IgnoreCase))
+            return stored?"DSH 启用已保存凭据后仍没有可用凭据。请用同一 Windows 用户打开 DSH，检查当前模型的账号或密钥能否正常对话，并确认使用同一个 DSH_HOME。":
+                "DSH 命令行没有可用凭据。若桌面版能聊天，请勾选输入框上方的「使用 DSH 已保存的凭据」，再发送一次。";
+        if(stored&&Regex.IsMatch(details,@"--patch|deepseek-account|mipao-auth-|unknown (plugin|entry)",RegexOptions.IgnoreCase))
+            return "DSH 未能加载桌面凭据配置。请更新 DSH，或取消勾选后使用原命令行配置。未自动重试。";
         if(Regex.IsMatch(details,"permissionPresets|defaultPreset|permission.mode|unknown option",RegexOptions.IgnoreCase))
             return "已找到 DSH，但它未能启用只读模式。请检查所选入口和版本；不会尝试更高权限。";
         return "DSH 没完成（"+code+"）。请检查 headless 模式、网络和 DSH 的模型配置。";
@@ -429,7 +454,7 @@ internal sealed class Dsh {
         while((n=s.Read(buf,0,buf.Length))>0)if(keep&&b.Length<12000)b.Append(buf,0,Math.Min(n,12000-b.Length));
         return b.ToString().Trim();
     }
-    internal ProcessStartInfo StartInfo(string dir,bool probe){
+    internal ProcessStartInfo StartInfo(string dir,bool probe,LoginPatch login=null){
         if(Unavailable!=null)throw new ApplicationException(Unavailable);
         if(Electron){
             var now=Harness(Path.GetDirectoryName(Exe));
@@ -437,8 +462,8 @@ internal sealed class Dsh {
                !String.Equals(Script,now.Script,StringComparison.OrdinalIgnoreCase))
                 throw new ApplicationException("桌面版入口已经变化，请重新选择 DeepSeek Harness.exe。");
         }
-        string args=(Electron?"--expose-internals ":"")+(Script==null?"":"\""+Script+"\" ")+
-                    (probe?"--profile headless --help":Args);
+        string options=probe?Profile+" --help":login==null?Args:Profile+" --patch \""+login.FileName+"\""+TaskOptions;
+        string args=(Electron?"--expose-internals ":"")+(Script==null?"":"\""+Script+"\" ")+options;
         var info=new ProcessStartInfo(Exe,args){
             UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,
             StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8,WorkingDirectory=dir
@@ -448,23 +473,24 @@ internal sealed class Dsh {
         info.EnvironmentVariables["DSH_PERMISSION_MODE"]="read-only";
         return info;
     }
-    internal Task<string> Run(string question,CancellationToken token){
-        return Execute(question,token,false);
+    internal Task<string> Run(string question,CancellationToken token,bool stored){
+        return Execute(question,token,false,stored);
     }
     internal async Task Probe(CancellationToken token){
-        string help=await Execute(null,token,true);
+        string help=await Execute(null,token,true,false);
         if(!Regex.IsMatch(help,@"\bheadless\b",RegexOptions.IgnoreCase)||!help.Contains("--permission-mode"))
             throw new ApplicationException("未识别到支持只读任务的 headless 帮助信息。请检查 DSH 版本。");
     }
-    async Task<string> Execute(string question,CancellationToken token,bool probe){
+    async Task<string> Execute(string question,CancellationToken token,bool probe,bool stored){
         if(Unavailable!=null)throw new ApplicationException(Unavailable);
         token.ThrowIfCancellationRequested();
         Home.Ensure();
         string dir=Home.FileAt("Tasks");
         Directory.CreateDirectory(dir);
         if((File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)throw new IOException();
+        using(var login=stored&&!probe?new LoginPatch(dir):null)
         using(var p=new Process()){
-            p.StartInfo=StartInfo(dir,probe);
+            p.StartInfo=StartInfo(dir,probe,login);
             token.ThrowIfCancellationRequested();
             p.Start();
             using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(token)){
@@ -488,7 +514,7 @@ internal sealed class Dsh {
                         }
                         string details=await err;
                         string result=await answer;
-                        if(p.ExitCode!=0)throw new ApplicationException(Failure(p.ExitCode,details));
+                        if(p.ExitCode!=0)throw new ApplicationException(Failure(p.ExitCode,details,stored));
                         if(probe)return result+"\n"+details;
                         if(result.Length==0)throw new ApplicationException("DSH 没有返回正文。");
                         return result;

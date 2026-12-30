@@ -77,6 +77,8 @@
       </StackPanel>
      </StackPanel>
     </Border>
+    <CheckBox Name="DshLogin" Content="使用 DSH 已保存的凭据" Visibility="Collapsed" IsChecked="False"
+     Margin="2,2,0,9" Foreground="#345798" FontSize="13" ToolTip="只对确认的任务启用。由 DSH 自己读取账号或密钥，不使用米泡保存的 Key。"/>
     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
     <Button Name="Hug" Content="贴贴" Background="#FFE8F1" Foreground="#B94E7A"/>
     <Button Name="Rice" Content="喂白饭" Margin="6,0" Background="#FFF0D8" Foreground="#985C32"/>

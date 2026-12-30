@@ -80,6 +80,10 @@ internal static class Checks {
         Expect(DeskPlan.Parse("请帮我打开下载文件夹",r.Computer)==null&&!r.History().Contains("computer"),"cannot replay");
         Expect(!Brain.TestPayload.Contains("记忆")&&!Brain.TestPayload.Contains(Nick.Current),"separate connection test");
         Expect(Dsh.Failure(1,"MISSING_CREDENTIAL sample").Contains("没有可用凭据")&&!Dsh.Failure(1,"secret sample").Contains("sample"),"DSH failure classification");
+        Expect(Dsh.Failure(1,"MISSING_CREDENTIAL sample").Contains("勾选")&&
+            Dsh.Failure(1,"MISSING_CREDENTIAL sample",true).Contains("DSH_HOME")&&
+            !Dsh.Failure(1,"MISSING_CREDENTIAL sample",true).Contains("sample")&&
+            Dsh.Failure(1,"unknown option --patch",true).Contains("更新 DSH"),"DSH auth recovery");
         Expect(Dsh.Failure(1,"permissionPresets").Contains("只读")&&Dsh.Args.Contains("--permission-mode read-only"),"no privilege fallback");
         Expect(Dsh.Resolve("DSH_PATH<path>")==null&&Dsh.Resolve(@"C:\untrusted\helper.bat")==null,"unknown launcher");
         var temp=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"mipao-test-"+Guid.NewGuid().ToString("N"))).FullName;
@@ -120,6 +124,22 @@ internal static class Checks {
             }
             var fromDisk=Dsh.ReadChoice(profile);
             Expect(fromDisk.Unavailable==null&&fromDisk.Electron,"reopen saved EXE");
+            string overlay=null;
+            try{
+                using(var login=new Dsh.LoginPatch(dir)){
+                    overlay=login.FileName;
+                    using(var stream=new FileStream(overlay,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
+                    using(var read=new StreamReader(stream)){
+                        Expect(read.ReadToEnd()=="- id: credentials\n  disabled: false\n- id: authorization\n  disabled: false\n- id: deepseek-account\n  disabled: false\n","only auth flags");
+                    }
+                    var enabled=fromDisk.StartInfo(dir,false,login);
+                    Expect(enabled.Arguments=="--expose-internals \""+script+"\" --profile headless --patch \""+overlay+"\" --permission-mode read-only -","scoped DSH auth");
+                    Expect(!fromDisk.StartInfo(dir,true,login).Arguments.Contains("--patch"),"probe never opts in");
+                    Expect(!fromDisk.StartInfo(dir,false).Arguments.Contains("--patch"),"no implicit opt in");
+                    throw new OperationCanceledException();
+                }
+            }catch(OperationCanceledException){}
+            Expect(overlay!=null&&!File.Exists(overlay),"clean overlay on cancellation");
             File.Delete(archive);
             bool stopped=false;
             try{fromDisk.StartInfo(dir,false);}catch(ApplicationException){stopped=true;}
@@ -341,11 +361,16 @@ internal static class Checks {
         Expect(feed.Children.Count==0,"cache");
         Action<string> press=id=>((Button)root.FindName(id)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var desk=(Border)root.FindName("DeskCard");
-        press("Agent");input.Text="关闭微信";press("Send");
+        var auth=(CheckBox)root.FindName("DshLogin");
+        Expect(auth.Visibility==Visibility.Collapsed&&auth.IsChecked==false,"auth hidden by default");
+        press("Agent");Expect(auth.Visibility==Visibility.Visible&&auth.IsChecked==false,"explicit opt in");
+        auth.IsChecked=true;
+        input.Text="关闭微信";press("Send");
         Expect(!chat.Busy&&desk.Visibility==Visibility.Visible&&((TextBlock)root.FindName("DeskText")).Text.Contains("主窗口"),"local first in DSH");
         press("NoPlan");Expect(desk.Visibility==Visibility.Collapsed,"cancel without side effect");
         input.Text="打开浏览器";press("Send");press("Offline");
         Expect(desk.Visibility==Visibility.Collapsed,"switch drops plan");
+        Expect(auth.Visibility==Visibility.Collapsed&&auth.IsChecked==false,"switch clears DSH opt in");
         input.Text="把音量调到30%";press("Send");input.Text="不要";
         Expect(desk.Visibility==Visibility.Collapsed,"editing drops old plan");
         input.Clear();press("Clean");
