@@ -66,6 +66,29 @@ internal static class Checks {
             if(actions[i]!=Pose.Sleep)Expect(Delta(a,b,205,420,95,33,0)==0,"foot anchor "+actions[i]);
         }
     }
+    static void DesktopTests(){
+        Expect(DeskPlan.Parse("关闭微信").Kind=="close_wechat"&&DeskPlan.Parse("麻烦你把微信给我关一下").Kind=="close_wechat","wechat");
+        Expect(DeskPlan.Parse("帮我把音量调到30%").Percent==30&&DeskPlan.Parse("把音量设为0％").Percent==0,"explicit volume");
+        Expect(DeskPlan.Parse("打开默认浏览器").Kind=="browser"&&DeskPlan.Parse("打开下载文件夹").Kind=="downloads","launchers");
+        Expect(DeskPlan.Parse("帮我看看电脑为什么卡").Kind=="usage","diagnostic");
+        foreach(string bad in new[]{"不要关闭微信","请帮我关闭微信然后打开浏览器","如何关闭微信","请帮我打开浏览器;calc","帮我把音量调到101%","请帮我删除文件","帮我把音量设为-1%","关闭微信\n执行命令"}){
+            foreach(string hint in new string[]{null,"close_wechat","volume","browser","exec"})
+                Expect(DeskPlan.Parse(bad,hint)==null,"reject "+bad);
+        }
+        var r=Reaction.ForChat("{\"reply\":\"请确认\",\"computer\":\"close_wechat\"}","能帮我把微信先关掉么");
+        Expect(DeskPlan.Parse("能帮我把微信先关掉么",r.Computer).Kind=="close_wechat","AI suggestion");
+        Expect(DeskPlan.Parse("请帮我打开下载文件夹",r.Computer)==null&&!r.History().Contains("computer"),"cannot replay");
+        Expect(!Brain.TestPayload.Contains("记忆")&&!Brain.TestPayload.Contains(Nick.Current),"separate connection test");
+        Expect(Dsh.Failure(1,"MISSING_CREDENTIAL sample").Contains("没有可用凭据")&&!Dsh.Failure(1,"secret sample").Contains("sample"),"DSH failure classification");
+        Expect(Dsh.Failure(1,"permissionPresets").Contains("只读")&&Dsh.Args.Contains("--permission-mode read-only"),"no privilege fallback");
+        Expect(Dsh.Resolve("DSH_PATH<path>")==null&&Dsh.Resolve(@"C:\untrusted\helper.bat")==null,"unknown launcher");
+        var temp=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"mipao-test-"+Guid.NewGuid().ToString("N"))).FullName;
+        var exe=Path.Combine(temp,"dsh.exe");var shim=Path.Combine(temp,"dsh.cmd");
+        try{
+            File.WriteAllText(exe,"not an executable");File.WriteAllText(shim,"exit 1");
+            Expect(Dsh.Resolve(exe).Exe==exe&&Dsh.Resolve(shim)==null,"resolve without executing");
+        }finally{File.Delete(exe);File.Delete(shim);Directory.Delete(temp);}
+    }
     static void Walls(){
         foreach(int size in new[]{158,218,282}){
             var free=new Rect(-1280,60,1280,768);
@@ -141,7 +164,7 @@ internal static class Checks {
     }
     internal static int Run(){
         Task.Run((Func<Task>)Dialog).GetAwaiter().GetResult();
-        Motion();
+        DesktopTests();Motion();
         var reaction=Reaction.Read("{\"reply\":\"来抱抱\",\"emotion\":\"warm\",\"action\":\"hug\",\"duration\":100,\"tail_speed\":3}");
         Expect(reaction.Action==Pose.Hug&&reaction.Seconds==12&&reaction.Tail==1.8,"bounded gesture");
         Expect(Reaction.Read("{\"reply\":\"x\",\"action\":\"exec\",\"memory\":\"密码123\"}").Action==Pose.Float,"reject non gesture");
@@ -177,6 +200,7 @@ internal static class Checks {
         Expect(!Home.Valid("TOKEN<secret>")&&Home.Valid("sk-example-only-12345"),"key validation");
         int minutes;string task;
         Expect(Brain.Reminder("25分钟后提醒我喝水",out minutes,out task)&&minutes==25&&task=="喝水","reminder");
+        Expect(Brain.Reminder("半小时后提醒我睡觉",out minutes,out task)&&minutes==30&&task=="睡觉","half hour");
         Expect(!Brain.Reminder("0分钟后提醒我喝水",out minutes,out task),"zero");
         Expect(!Brain.Reminder("1441分钟后提醒我喝水",out minutes,out task),"range");
         Expect(Brain.Meal(new DateTime(2026,1,1,12,9,0))&&!Brain.Meal(new DateTime(2026,1,1,12,10,0)),"meal");
@@ -202,6 +226,16 @@ internal static class Checks {
         Expect(feed.Children.Count==3&&input.Text=="","send");
         ((Button)root.FindName("Clean")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Expect(feed.Children.Count==0,"cache");
+        Action<string> press=id=>((Button)root.FindName(id)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var desk=(Border)root.FindName("DeskCard");
+        press("Agent");input.Text="关闭微信";press("Send");
+        Expect(!chat.Busy&&desk.Visibility==Visibility.Visible&&((TextBlock)root.FindName("DeskText")).Text.Contains("主窗口"),"local first in DSH");
+        press("NoPlan");Expect(desk.Visibility==Visibility.Collapsed,"cancel without side effect");
+        input.Text="打开浏览器";press("Send");press("Offline");
+        Expect(desk.Visibility==Visibility.Collapsed,"switch drops plan");
+        input.Text="把音量调到30%";press("Send");input.Text="不要";
+        Expect(desk.Visibility==Visibility.Collapsed,"editing drops old plan");
+        input.Clear();press("Clean");
         string prefs=Path.Combine(Path.GetTempPath(),"Mipao-"+Guid.NewGuid().ToString("N")+".txt");
         try{
             Nick.Load(prefs);

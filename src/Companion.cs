@@ -72,7 +72,7 @@ internal class Diary {
     }
 }
 internal sealed class Reaction {
-    internal string Reply,Mood="calm",Note="",Face="normal";
+    internal string Reply,Mood="calm",Note="",Face="normal",Computer="";
     internal Pose Action=Pose.Float;
     internal int Seconds=4;
     internal double Tail=1;
@@ -116,6 +116,7 @@ internal sealed class Reaction {
             var o=new JavaScriptSerializer{MaxJsonLength=50000,RecursionLimit=12}.Deserialize<Dictionary<string,object>>(raw);
             Func<string,string> get=k=>o.ContainsKey(k)?o[k] as string??"":"";
             r.Reply=get("reply").Trim();if(r.Reply.Length==0)throw new InvalidDataException();
+            r.Computer=get("computer");
             string mood=get("emotion");
             if(new[]{"happy","calm","warm","shy","sleepy","curious"}.Contains(mood))r.Mood=mood;
             var face=get("expression");

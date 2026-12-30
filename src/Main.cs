@@ -9,7 +9,7 @@ using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 using System.Reflection;
 [assembly:AssemblyTitle("米泡 · 鲸鱼娘")]
-[assembly:AssemblyVersion("1.4.0.0")]
+[assembly:AssemblyVersion("1.5.0.0")]
 namespace Mipao {
 internal static class Program {
     const string Single=@"Local\MipaoPet_Run_v1",StopEvent=@"Local\MipaoPet_Exit_v1";
@@ -66,7 +66,7 @@ internal static class Program {
     static int Remove(){
         if(!Self.Equals(Target,StringComparison.OrdinalIgnoreCase))return 3;
         if(MessageBox.Show("退出并卸载米泡？将删除桌宠昵称、陪伴记录、本机保存的密钥与桌面快捷方式。不修改环境变量、DSH 或下载的安装包。","卸载米泡",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return 1;
-        Home.Ensure();Stop();Links(true);File.Delete(Home.FileAt("key.bin"));File.Delete(Home.FileAt("name.txt"));File.Delete(Home.FileAt("diary.bin"));File.Delete(Home.FileAt("Mipao.previous"));
+        Home.Ensure();Stop();Links(true);File.Delete(Home.FileAt("key.bin"));File.Delete(Home.FileAt("name.txt"));File.Delete(Home.FileAt("dsh-path.txt"));File.Delete(Home.FileAt("diary.bin"));File.Delete(Home.FileAt("Mipao.previous"));
         return 0;
     }
     [STAThread] static int Main(string[] args){

@@ -56,6 +56,16 @@
     <StackPanel Name="Feed" Margin="0,0,5,0"/>
    </ScrollViewer>
    <StackPanel Grid.Row="2">
+    <Border Name="DeskCard" Visibility="Collapsed" Background="#E1ECFF" CornerRadius="14" Padding="12,9" Margin="0,0,0,8">
+      <StackPanel>
+        <TextBlock FontWeight="SemiBold" Foreground="#234486" Text="本机操作 · 45 秒内确认"/>
+        <TextBlock Name="DeskText" FontSize="13" LineHeight="19" Margin="0,4,0,7"/>
+        <StackPanel Orientation="Horizontal">
+          <Button Name="NoPlan" Content="取消" Background="#FFFFFF"/>
+          <Button Name="DoPlan" Content="确认执行" Margin="8,0,0,0" Background="#315CD5" Foreground="White"/>
+        </StackPanel>
+      </StackPanel>
+    </Border>
     <Border Name="Proposal" Visibility="Collapsed" Background="#E2F4F2" CornerRadius="14" Padding="12,8" Margin="0,0,0,8">
      <StackPanel>
       <TextBlock Foreground="#215F63" FontWeight="SemiBold" Text="写进小本子吗？" />
@@ -89,7 +99,7 @@
        <Button Name="Capture" ToolTip="选区截图 · Ctrl+Alt+S" Background="#EDF3FF">
         <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE722;" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="截图"/></StackPanel>
        </Button>
-       <TextBlock Margin="9,0,0,0" Foreground="#7486A3" FontSize="11" Text="Enter 发送" VerticalAlignment="Center"/>
+       <Button Name="DeskHelp" Margin="6,0,0,0" Content="电脑助手" Background="#EDF3FF" ToolTip="查看本机指令 · 执行前确认"/>
       </StackPanel>
      </DockPanel>
     </StackPanel>
@@ -112,10 +122,18 @@
     </DockPanel>
     <TextBlock Name="NameNotice" Foreground="#516588" Margin="0,6,0,2" LineHeight="19" Text="1–12 个字符，在线和 DSH 对话会使用这个名字。"/>
     <TextBlock Text="DeepSeek API Key" FontWeight="SemiBold" FontSize="14" Margin="0,16,0,6"/>
-    <PasswordBox Name="Secret" MaxLength="512" Padding="9" FontSize="14" BorderBrush="#D2DFF8" Background="White"/>
+    <Grid>
+     <PasswordBox Name="Secret" MaxLength="1024" Padding="9" FontSize="14" BorderBrush="#D2DFF8" Background="White"/>
+     <TextBlock Name="KeyPlaceholder" IsHitTestVisible="False" Visibility="Collapsed" Margin="10,0" Foreground="#7182A3" VerticalAlignment="Center" Text="••••••••••••   已配置 · 输入可更换"/>
+    </Grid>
     <TextBlock Name="KeyStatus" Foreground="#516588" Margin="0,7,0,10" LineHeight="19"/>
-    <StackPanel Orientation="Horizontal"><Button Name="Save" Background="#4168E6" Foreground="White" Content="加密保存"/><Button Margin="8,0,0,0" Name="Forget" Content="删除本机密钥"/></StackPanel>
-    <TextBlock Name="Cli" Foreground="#516588" Margin="0,13,0,10" LineHeight="19"/>
+    <StackPanel Orientation="Horizontal"><Button Name="Save" Background="#4168E6" Foreground="White" Content="加密保存"/><Button Margin="6,0" Name="TryKey" Content="测试连接"/><Button Name="Forget" Content="删除本机密钥"/></StackPanel>
+    <TextBlock Text="DSH · 独立只读任务" FontWeight="SemiBold" FontSize="14" Margin="0,16,0,6"/>
+    <TextBlock Name="Cli" Foreground="#516588" Margin="0,0,0,8" LineHeight="19"/>
+    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+     <Button Name="PickDsh" Content="选择 DSH" Background="#4168E6" Foreground="White"/>
+     <Button Name="AutoDsh" Content="恢复自动识别" Margin="8,0,0,0"/>
+    </StackPanel>
     <Separator Background="#D9E4FC"/>
     <TextBlock FontWeight="SemiBold" FontSize="14" Text="我的小本子" Margin="0,12,0,6"/>
     <TextBlock Text="想让我怎么称呼你？" Margin="0,0,0,5"/>

@@ -24,7 +24,7 @@ try {
   $writer.Dispose();$png.Dispose();$dc.Dispose();$small.Dispose();$img.Dispose()
   $refs=@('PresentationCore','PresentationFramework','WindowsBase') | ForEach-Object { "/r:$fx\WPF\$_.dll" }
   $refs+=@('System','System.Core','System.Drawing','System.Xaml','System.Web.Extensions','System.Net.Http','System.Windows.Forms','System.Security','Microsoft.CSharp','System.Xml') | ForEach-Object { "/r:$fx\$_.dll" }
-  & $csc /nologo /target:winexe /platform:anycpu /optimize+ /win32manifest:src\manifest.xml /win32icon:build\Mipao.ico /resource:src\poses.png,poses.png /resource:src\feelings.png,feelings.png /resource:src\release-public.xml,release-public.xml /resource:src\Chat.xaml,Chat.xaml /resource:src\Uninstall.cmd,Uninstall.cmd /out:build\Mipao.exe @refs src\Brain.cs src\Whale.cs src\Rig.cs src\Chat.cs src\Pet.cs src\Snip.cs src\Main.cs src\Checks.cs src\Companion.cs src\Updater.cs
+  & $csc /nologo /target:winexe /platform:anycpu /optimize+ /win32manifest:src\manifest.xml /win32icon:build\Mipao.ico /resource:src\poses.png,poses.png /resource:src\feelings.png,feelings.png /resource:src\release-public.xml,release-public.xml /resource:src\Chat.xaml,Chat.xaml /resource:src\Uninstall.cmd,Uninstall.cmd /out:build\Mipao.exe @refs src\Computer.cs src\Brain.cs src\Whale.cs src\Rig.cs src\Chat.cs src\Pet.cs src\Snip.cs src\Main.cs src\Checks.cs src\Companion.cs src\Updater.cs
   if ($LASTEXITCODE) { throw "csc: $LASTEXITCODE" }
 } finally {$inputStream.Dispose()}
 Push-Location build

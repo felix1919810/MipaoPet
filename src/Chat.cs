@@ -25,7 +25,7 @@ internal sealed partial class Chat : Window {
     List<Round> memory=new List<Round>();
     CancellationTokenSource cancel;
     bool taking;
-    internal bool Busy {get{return cancel!=null;}}
+    internal bool Busy {get{return cancel!=null||operating;}}
     internal bool Meals {get{return Get<CheckBox>("Meals").IsChecked==true;}}
     T Get<T>(string name) where T:class{return (T)root.FindName(name);}
     void Click(string name,Action action){Get<Button>(name).Click+=delegate{action();};}
@@ -44,14 +44,18 @@ internal sealed partial class Chat : Window {
         Closing+=(s,e)=>{if(!pet.Quitting){e.Cancel=true;Fold();}};
         Click("Close",Fold);Click("Gear",()=>Settings(!Get<UIElement>("Preferences").IsVisible));Click("Back",()=>Settings(false));
         Click("Offline",()=>Switch(0));Click("Online",()=>Switch(1));Click("Agent",()=>Switch(2));
-        Click("Save",()=>{try{Home.Save(secret.Password);secret.Clear();KeyState();}catch{Note("无法保存，请确认密钥和本地目录。");}});
-        Click("Forget",()=>{try{File.Delete(Home.FileAt("key.bin"));secret.Clear();KeyState();}catch{Note("删除失败，请检查本机权限。");}});
+        Click("Save",SaveKey);
+        secret.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Enter){e.Handled=true;if(!e.IsRepeat)SaveKey();}};
+        secret.PasswordChanged+=delegate{Visible("KeyPlaceholder",secret.Password.Length==0&&keyConfigured);};
+        Click("TryKey",TryKey);
+        Click("PickDsh",()=>ChooseDsh(true));Click("AutoDsh",()=>ChooseDsh(false));
+        Click("Forget",()=>{if(Busy)return;try{File.Delete(Home.FileAt("key.bin"));secret.Clear();KeyState();}catch{Note("删除失败，请检查本机权限。");}});
         Get<CheckBox>("Top").Click+=delegate{Topmost=pet.Topmost=Get<CheckBox>("Top").IsChecked==true;};
         Click("Clean",Clean);Click("Capture",Capture);Click("Discard",()=>Attach(null));
         Click("Rice",()=>Command("吃饭"));Click("Hug",()=>Command("贴贴"));Click("Focus",()=>Command("25分钟后提醒我起来活动一下"));
         Click("Send",Submit);
-        input.TextChanged+=delegate{if(input.Text.Length!=0)pet.Wake();Visible("Hint",input.Text.Length==0);};
-        input.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Enter && Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;Submit();}};
+        input.TextChanged+=delegate{if(input.Text.Length!=0){DropPlan();pet.Wake();}Visible("Hint",input.Text.Length==0);};
+        input.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Enter && Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;if(!e.IsRepeat)Submit();}};
         Get<Image>("Photo").MouseLeftButtonDown+=delegate{
             var pic=Get<Image>("Photo").Source;
             if(pic==null)return;
@@ -64,7 +68,7 @@ internal sealed partial class Chat : Window {
         Get<TextBox>("NameInput").PreviewKeyDown+=(s,e)=>{
             if(e.Key==Key.Enter){e.Handled=true;Rename(Get<TextBox>("NameInput").Text.Trim());}
         };
-        CompanionControls();RefreshName();Switch(0);Welcome();
+        DeskControls();CompanionControls();RefreshName();Switch(0);Welcome();
     }
     void RefreshName(){
         Title=Nick.Current+" · 聊天";
@@ -88,7 +92,7 @@ internal sealed partial class Chat : Window {
         Add("我是"+Nick.Current+"，今天也想黏在你旁边～\n摸摸头、喂口饭，或者让我提醒你喝水吧。",false);
         Add("试试说「10分钟后提醒我休息」。\n双击我可以聊天，拖到屏幕边上我就藏好啦。",false);
     }
-    internal void Fold(){secret.Clear();Hide();}
+    internal void Fold(){DropPlan();secret.Clear();Hide();}
     internal void Open(bool settings=false){
         CancelPrompt();pet.Silence();pet.Wake();
         if(!IsVisible){pet.Place(this);Show();}
@@ -97,30 +101,85 @@ internal sealed partial class Chat : Window {
     void Settings(bool on){
         Visible("Preferences",on);Visible("Main",!on);
         if(on){
-            Get<TextBox>("NameInput").Text=Nick.Current;
+            DropPlan();Get<TextBox>("NameInput").Text=Nick.Current;
             Get<TextBlock>("NameNotice").Text="1–12 个字符，在线和 DSH 对话会使用这个名字。";
             DiaryFields();KeyState();
-            Get<TextBlock>("Cli").Text=(Dsh.Find()==null?"没有找到支持的 dsh.exe 或 Desktop dsh.cmd。":"已发现 DSH，提交前会显示程序路径。")+"\nDSH 使用它自己的环境和凭据，不读取这里保存的密钥。";
+            CliState();
             Get<TextBlock>("Keys").Text=pet.Hotkeys+"\n拖动换位置，双击聊天，右键打开菜单。\n3 分钟没互动就睡觉。提醒仅在运行时有效。";
         }else{secret.Clear();input.Focus();}
     }
+    void CliState(){
+        var cli=Dsh.Find();
+        Get<TextBlock>("Cli").Text=cli==null?
+            (Dsh.Manual?"上次选择的入口已不可用，请重新选择。":"未识别命令行入口。已安装 DSH？请手动选择 dsh.cmd、dsh.exe 或 dsh-tauri-app.exe。"):
+            (Dsh.Manual?"手动选择":"自动识别")+" · 提交时确认程序路径\n"+cli.Label+"\nDSH 使用自己的环境和登录配置，不读取上面的本机密钥。";
+    }
+    void ChooseDsh(bool manual){
+        if(Busy)return;
+        try{
+            string path=null;
+            if(manual){
+                var picker=new Microsoft.Win32.OpenFileDialog{Title="选择你信任的 DSH 启动入口",Filter="DSH 启动入口|dsh.exe;dsh.cmd;dsh.ps1;dsh-tauri-app.exe",CheckFileExists=true};
+                if(picker.ShowDialog(this)!=true)return;
+                path=picker.FileName;
+            }
+            Dsh.SelectPath(path);CliState();
+        }catch(ApplicationException e){Note(e.Message);}
+        catch{Note("无法保存 DSH 路径，请检查本机目录权限。");}
+    }
+    bool keyConfigured;
     void KeyState(){
-        Get<TextBlock>("KeyStatus").Text=(Home.Valid(Home.Key())?(File.Exists(Home.FileAt("key.bin"))?"已配置本机密钥":"将使用 DEEPSEEK_API_KEY"):"未配置有效密钥")+" · 仅用于 DeepSeek 在线对话。手动保存的密钥由当前 Windows 用户加密。";
+        keyConfigured=Home.Valid(Home.Key());
+        Visible("KeyPlaceholder",keyConfigured&&secret.Password.Length==0);
+        var label=Get<TextBlock>("KeyStatus");
+        label.Foreground=ColorOf(keyConfigured?"#197364":"#516588");
+        label.Text=keyConfigured?(File.Exists(Home.FileAt("key.bin"))?"✓ 已配置本机密钥":"✓ 使用 DEEPSEEK_API_KEY")+" · 可测试连接，在线和 DSH 各自配置。":"输入后按回车或点「加密保存」，仅用于在线模式。";
+    }
+    void SaveKey(){
+        if(Busy)return;
+        string key=secret.Password.Trim();
+        if(!Home.Valid(key)){Note("请输入完整的 DeepSeek API Key，不需要 Bearer 前缀。");return;}
+        try{
+            Home.Save(key);
+            if(Home.Key()!=key)throw new IOException();
+            secret.Clear();KeyState();
+            Get<TextBlock>("KeyStatus").Text="✓ 已加密保存 · 输入框隐藏了密钥。可点击「测试连接」。";
+            if(mode!=1&&MessageBox.Show(this,"密钥已加密保存。现在切到「在线」聊天吗？","保存成功",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes){
+                Switch(1);Settings(false);
+            }
+        }catch{Note("未能确认保存成功，请检查本机目录权限。");}
+    }
+    async void TryKey(){
+        if(Busy)return;
+        if(secret.Password.Length!=0){Note("先保存新密钥，或清空输入框再测试已保存的密钥。");return;}
+        var key=Home.Key();
+        if(!Home.Valid(key)){Note("还没有配置可用密钥。");return;}
+        if(MessageBox.Show(this,"发送一次固定的简短测试，可能计费。不会附带聊天、记忆、昵称或截图。","测试 DeepSeek",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        var status=Get<TextBlock>("KeyStatus");
+        status.Text="正在测试…";
+        cancel=new CancellationTokenSource();
+        try{
+            await Brain.Ask(key,Brain.TestPayload,cancel.Token);
+            status.Foreground=ColorOf("#197364");status.Text="✓ DeepSeek 已返回回答，连接正常。";
+        }catch(Exception e){
+            status.Foreground=ColorOf("#A44242");
+            status.Text=e is ApplicationException?e.Message:"测试未完成，请检查网络后重试。";
+        }finally{cancel.Dispose();cancel=null;}
     }
     void Note(string s){MessageBox.Show(this,s,Nick.Current,MessageBoxButton.OK,MessageBoxImage.Information);}
     void Switch(int m){
         if(Busy)return;
-        if(mode!=m){CancelPrompt();DropOffer();memory.Clear();if(m!=1)Attach(null);}
+        if(mode!=m){DropPlan();CancelPrompt();DropOffer();memory.Clear();if(m!=1)Attach(null);}
         mode=m;
         string[] names={"Offline","Online","Agent"};
         for(int i=0;i<3;i++){
             var b=Get<Button>(names[i]);b.Background=ColorOf(i==m?"#4168E6":"#E6EEFF");b.Foreground=i==m?Brushes.White:ColorOf("#345798");
         }
-        Get<TextBlock>("Status").Text=new[]{"离线陪伴","在线 · DeepSeek","DSH · 单次确认"}[m];
-        Get<TextBlock>("Hint").Text=new[]{"想和"+Nick.Current+"说点什么？","发给 DeepSeek，Shift + Enter 换行","输入一次性的 DSH 任务"}[m];
+        Get<TextBlock>("Status").Text=new[]{"离线陪伴","在线 · DeepSeek","DSH · 只读任务"}[m];
+        Get<TextBlock>("Hint").Text=new[]{"想和"+Nick.Current+"说点什么？","发给 DeepSeek，Shift + Enter 换行","本机指令，或交给 DSH 的只读任务"}[m];
         Get<System.Windows.Shapes.Ellipse>("Lamp").Fill=ColorOf(m==0?"#859ABD":m==1?"#30BFA0":"#EBA445");
         if(m==1&&!Home.Valid(Home.Key()))Add("在线聊天需要 API Key，点右上角齿轮就能设置哦。",false);
-        if(m==2)Add("只把本次输入交给本机 DSH，不附带聊天记录或截图。请先确认运行程序是你信任的版本。",false);
+        if(m==2)Add("本机指令由电脑助手处理。其他任务确认后交给 DSH（只读），不附带历史或截图。",false);
     }
     internal void Add(string text,bool mine){
         var box=new TextBox{Text=text,IsReadOnly=true,IsReadOnlyCaretVisible=false,BorderThickness=new Thickness(0),Background=Brushes.Transparent,
@@ -137,7 +196,7 @@ internal sealed partial class Chat : Window {
     internal void Stop(){CancelPrompt();if(cancel!=null)cancel.Cancel();}
     void Clean(){
         if(Busy){Reply("请先停止当前请求再清理哦。");return;}
-        CancelPrompt();DropOffer();memory.Clear();feed.Children.Clear();input.Clear();secret.Clear();Attach(null);pet.Silence();
+        DropPlan();CancelPrompt();DropOffer();memory.Clear();feed.Children.Clear();input.Clear();secret.Clear();Attach(null);pet.Silence();
         Dispatcher.BeginInvoke(new Action(()=>{GC.Collect();Reply("桌宠的对话和截图已清空，也请求回收了闲置内存。提醒和密钥都留着哦。");}),System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
     void Attach(byte[] bytes){
@@ -149,7 +208,7 @@ internal sealed partial class Chat : Window {
     internal async void Capture(){
         if(taking||Busy||pet.Quitting||writing)return;
         CancelPrompt();
-        taking=true;
+        DropPlan();taking=true;
         bool was=IsVisible;bool prefs=Get<UIElement>("Preferences").IsVisible;
         try{
             Hide();pet.Silence();pet.Hide();await Task.Delay(230);
@@ -194,6 +253,7 @@ internal sealed partial class Chat : Window {
         if(image!=null&&mode!=1){Note("截图仍在本机，请先切到「在线」或移除截图。");return;}
         if(q=="")q="请解释这张截图的重点，并给出下一步建议。";
         pet.Wake();
+        if(image==null&&PlanInput(q))return;
         if(image==null&&Command(q)){input.Clear();return;}
         if(mode==0){input.Clear();Add(q,true);
             if(System.Text.RegularExpressions.Regex.IsMatch(q,"累|难过|烦|伤心|焦虑|压力"))pet.Act(Pose.Hug,5);
@@ -205,7 +265,7 @@ internal sealed partial class Chat : Window {
             if(image!=null&&MessageBox.Show(this,"将所选截图、问题和本轮对话上下文发送至 api.deepseek.com，可能产生费用。已确认没有隐私内容吗？","确认发送截图",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         }else{
             cli=Dsh.Find();
-            if(cli==null){Reply("没有发现支持的 DSH，请检查 PATH 和版本。");return;}
+            if(cli==null){Reply("桌宠未识别 DSH 入口。已安装的话，去设置 → 选择 DSH，指定 dsh.cmd 或 dsh.exe。");return;}
             if(MessageBox.Show(this,"只向下方 DSH 提交本次任务。会请求只读权限，但它可能读取文件、联网、留存会话并计费。只运行信任的程序和任务。\n\n"+cli.Label+"\n\n"+q.Substring(0,Math.Min(160,q.Length)),"确认调用本机 DSH",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         }
         cancel=new CancellationTokenSource();
@@ -218,6 +278,13 @@ internal sealed partial class Chat : Window {
             token.ThrowIfCancellationRequested();
             if(cli==null){
                 var r=Reaction.ForChat(result,q);
+                var suggestion=pic==null?DeskPlan.Parse(q,r.Computer):null;
+                if(suggestion!=null){
+                    answered=true;
+                    if(IsVisible&&Get<UIElement>("Main").IsVisible&&input.Text.Length==0)Present(suggestion);
+                    else Reply("这项操作需要你当面确认，还没有执行。需要时请重新发送。");
+                    return;
+                }
                 if(memory.Count>=6)memory.RemoveAt(0);
                 memory.Add(new Round{Q=(pic==null?"":"[上轮截图已移除] ")+q,A=r.Reply,History=r.History()});
                 answered=true;Respond(r,true);
@@ -228,7 +295,7 @@ internal sealed partial class Chat : Window {
         catch(Exception){Reply(cli==null?"处理在线回答时遇到问题，请稍后再试。":"未能完成 DSH 任务，请检查本机配置。");}
         finally{
             cancel.Dispose();cancel=null;send.Content="发送  ↑";
-            if(!answered&&!pet.Quitting&&input.Text.Length==0&&cli==null){input.Text=q;if(pic!=null)Attach(pic);}
+            if(!answered&&!pet.Quitting&&input.Text.Length==0){input.Text=q;if(pic!=null)Attach(pic);}
         }
     }
 }
