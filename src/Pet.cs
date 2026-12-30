@@ -1,0 +1,224 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Forms=System.Windows.Forms;
+using Point=System.Windows.Point;
+
+namespace Mipao {
+internal sealed class Pet : Window {
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h,int id,uint mods,uint key);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
+    readonly Stopwatch clock=Stopwatch.StartNew();
+    readonly DispatcherTimer tick=new DispatcherTimer();
+    readonly Whale girl=new Whale();
+    readonly Window bubble=new Window();
+    readonly TextBlock caption=new TextBlock();
+    readonly List<KeyValuePair<DateTime,string>> timers=new List<KeyValuePair<DateTime,string>>();
+    readonly Forms.NotifyIcon tray=new Forms.NotifyIcon();
+    internal readonly Chat Chat;
+    internal string Hotkeys="";
+    internal bool Quitting;
+    bool held,drag,sleep;
+    int edge,hugs;
+    Point start,origin;
+    double last,until,quiet,previous,actionStart;
+    internal bool HasTimers{get{return timers.Count!=0;}}
+    DateTime meal=DateTime.MinValue;
+    Pose action;
+    IntPtr handle;
+    double Now {get{return clock.Elapsed.TotalSeconds;}}
+    internal Pet(){
+        Title=Nick.Current+" · 鲸鱼娘";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
+        AllowsTransparency=true;Background=Brushes.Transparent;ShowInTaskbar=false;Topmost=true;ShowActivated=false;
+        WindowStartupLocation=WindowStartupLocation.Manual;Width=Height=Diary.Current.Side;
+        Content=girl;
+        var area=SystemParameters.WorkArea;Left=area.Right-Width-44;Top=area.Bottom-Height-22;
+        Chat=new Chat(this);
+        bubble.WindowStyle=WindowStyle.None;bubble.AllowsTransparency=true;bubble.Background=Brushes.Transparent;
+        bubble.ResizeMode=ResizeMode.NoResize;bubble.SizeToContent=SizeToContent.WidthAndHeight;bubble.ShowInTaskbar=false;
+        bubble.ShowActivated=false;bubble.Topmost=true;bubble.WindowStartupLocation=WindowStartupLocation.Manual;
+        caption.FontFamily=new FontFamily("Microsoft YaHei UI");caption.FontSize=14;caption.TextWrapping=TextWrapping.Wrap;caption.LineHeight=22;
+        caption.MaxWidth=236;caption.MaxHeight=92;caption.TextTrimming=TextTrimming.CharacterEllipsis;
+        caption.Foreground=new SolidColorBrush(Color.FromRgb(37,57,99));
+        bubble.Content=new Border{Child=caption,Background=Brushes.White,BorderThickness=new Thickness(1.5),BorderBrush=Brushes.LightSteelBlue,
+            Padding=new Thickness(15,9,15,9),CornerRadius=new CornerRadius(17,17,17,5),Margin=new Thickness(7),
+            Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=10,ShadowDepth=2,Opacity=.16}};
+        bubble.MouseLeftButtonDown+=delegate{Silence();Chat.Open();};
+        MouseLeftButtonDown+=Down;MouseMove+=Move;MouseLeftButtonUp+=Up;
+        LostMouseCapture+=delegate{if(held){held=drag=false;Snap();}};
+        MouseRightButtonUp+=delegate{Wake();Menu().IsOpen=true;};
+        SourceInitialized+=delegate{
+            handle=new WindowInteropHelper(this).Handle;
+            HwndSource.FromHwnd(handle).AddHook(Message);
+            Hotkeys=RegisterHotKey(handle,101,0x4003,0x4D)?"Ctrl + Alt + M  聊天":"聊天快捷键被占用，双击打开";
+            Hotkeys+=RegisterHotKey(handle,102,0x4003,0x53)?"\nCtrl + Alt + S  选区截图":"\n截图快捷键被占用，请用菜单";
+        };
+        Loaded+=delegate{
+            if(tray.Visible)return;
+            tray.Icon=System.Drawing.Icon.ExtractAssociatedIcon(Forms.Application.ExecutablePath);
+            RefreshName();
+            var menu=new Forms.ContextMenuStrip();
+            menu.Items.Add("聊一聊",null,(s,e)=>Chat.Open());
+            menu.Items.Add("截图",null,(s,e)=>Chat.Capture());
+            menu.Items.Add("叫回桌面",null,(s,e)=>Reset());
+            menu.Items.Add("设置",null,(s,e)=>Chat.Open(true));
+            menu.Items.Add("退出桌宠",null,(s,e)=>Close());
+            tray.ContextMenuStrip=menu;tray.DoubleClick+=delegate{Chat.Open();};tray.Visible=true;
+            tick.Interval=TimeSpan.FromMilliseconds(50);tick.Tick+=Tick;tick.Start();
+            Say(Diary.Current.Nudge?(Diary.Current.Friend==""?"":Diary.Current.Friend+"，")+Diary.Greeting(DateTime.Now.Hour)+" 双击我聊天吧。":"双击聊天，右键打开菜单。");
+        };
+        Closed+=delegate{
+            Quitting=true;tick.Stop();UnregisterHotKey(handle,101);UnregisterHotKey(handle,102);
+            tray.Visible=false;tray.Dispose();Chat.Stop();Chat.Close();bubble.Close();
+        };
+    }
+    IntPtr Message(IntPtr h,int msg,IntPtr id,IntPtr param,ref bool done){
+        if(msg==0x312&&IsVisible){
+            done=true;
+            Dispatcher.BeginInvoke(new Action(delegate{
+                if(Quitting)return;
+                Wake();
+                if(id.ToInt32()==101){if(Chat.IsVisible)Chat.Fold();else Chat.Open();}
+                if(id.ToInt32()==102)Chat.Capture();
+            }));
+        }
+        if(msg==0x007E)Dispatcher.BeginInvoke(new Action(Reset));
+        return IntPtr.Zero;
+    }
+    internal void RefreshName(){
+        Title=Nick.Current+" · 鲸鱼娘";
+        tray.Text=Nick.Current+"  ·  双击聊天，右键菜单";
+    }
+    void ResizePet(){
+        var area=Work();
+        double center=Left+Width/2, bottom=Top+Height;
+        double size=Width<180?218:Width<250?282:158;
+        Width=Height=size;Diary.Current.Side=size;Diary.Current.Save();
+        Left=edge<0?area.Left:edge>0?area.Right-size:center-size/2;
+        Top=bottom-size;
+        Silence();Snap();
+    }
+    void Reset(){edge=0;girl.Undock();Left=SystemParameters.WorkArea.Right-Width-28;Top=SystemParameters.WorkArea.Bottom-Height-12;Wake();Show();}
+    ContextMenu Menu(){
+        var m=new ContextMenu{PlacementTarget=this,Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint,FontFamily=new FontFamily("Microsoft YaHei UI")};
+        Action<string,Action> item=(s,a)=>{var it=new MenuItem{Header=s,Padding=new Thickness(9,5,12,5)};it.Click+=delegate{a();};m.Items.Add(it);};
+        item("聊聊天      Ctrl+Alt+M",()=>Chat.Open());
+        item("选区截图   Ctrl+Alt+S",Chat.Capture);
+        item("喂一碗白饭",()=>{Act(Pose.Lunch,12);Say("一口米饭，一口幸福！");});
+        item("哄她睡觉",Sleep);
+        item("切换大小 · 小 / 中 / 大",ResizePet);
+        item("叫回桌面",Reset);
+        item("设置",()=>Chat.Open(true));
+        item("退出桌宠",Close);return m;
+    }
+    Point CursorPoint(){
+        var p=Forms.Cursor.Position;
+        return PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice.Transform(new Point(p.X,p.Y));
+    }
+    Rect Work(){
+        var p=PointToScreen(new Point(Width*.5,Height*.5));
+        var r=Forms.Screen.FromPoint(new System.Drawing.Point((int)p.X,(int)p.Y)).WorkingArea;
+        var trans=PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice;
+        return new Rect(trans.Transform(new Point(r.Left,r.Top)),trans.Transform(new Point(r.Right,r.Bottom)));
+    }
+    static double Bound(double v,double lo,double hi){return Math.Max(lo,Math.Min(hi,v));}
+    internal static int Side(double left,double width,Rect area){
+        return left<=area.Left+14?-1:left+width>=area.Right-14?1:0;
+    }
+    void Down(object s,MouseButtonEventArgs e){
+        Wake();
+        if(e.ClickCount>=2){Silence();Chat.Open();return;}
+        held=true;start=CursorPoint();origin=new Point(Left,Top);CaptureMouse();
+    }
+    void Move(object s,MouseEventArgs e){
+        if(!held)return;
+        Vector v=CursorPoint()-start;
+        if(!drag&&v.Length<5)return;
+        drag=true;edge=0;girl.Undock();Silence();Left=origin.X+v.X;Top=origin.Y+v.Y;
+    }
+    void Up(object s,MouseButtonEventArgs e){
+        if(!held)return;
+        held=false;ReleaseMouseCapture();
+        if(drag){drag=false;Snap();return;}
+        Act(Pose.Love,2.6);
+        var words=new[]{"你摸到我的呆毛啦！","再靠近一点点嘛～","今天也想陪你到下班。","咕噜，给你一颗小心心！"};
+        Say(words[hugs++%words.Length]);
+    }
+    void Snap(){
+        var r=Work();edge=Side(Left,Width,r);Top=Bound(Top,r.Top,r.Bottom-Height);
+        Left=girl.Dock(edge,Width,r,Left);
+        girl.Mode=edge==0?Pose.Float:Pose.Hide;
+        Wake();if(edge!=0)Say("我就偷偷看一眼。");
+    }
+    internal void Place(Window w){
+        var r=Work();
+        if(w==Chat){w.Height=Math.Min(564,r.Height);w.Width=Math.Min(398,r.Width);}
+        double wide=w==Chat?w.Width:w.ActualWidth,high=w==Chat?w.Height:w.ActualHeight;
+        double x=Left+Width*.47-wide*.5,y=Top-high+18;
+        if(w==Chat){x=Left-wide+23>=r.Left?Left-wide+23:Left+Width-23;y=Top+Height-high;}
+        else if(y<r.Top)y=Top+Height-12;
+        w.Left=Bound(x,r.Left,r.Right-wide);w.Top=Bound(y,r.Top,r.Bottom-high);
+    }
+    internal void Say(string s,bool force=false){
+        if(!IsVisible||Quitting||(!force&&Chat.IsVisible))return;
+        caption.Text=s.Length>66?s.Substring(0,65)+"…":s;
+        quiet=Now+(s.Length>30?12:5);
+        bubble.Topmost=Topmost;bubble.Left=Left;bubble.Top=Top;
+        if(!bubble.IsVisible)bubble.Show();
+        bubble.UpdateLayout();Place(bubble);
+    }
+    internal void Silence(){bubble.Hide();caption.Text="";}
+    internal void Wake(){sleep=false;last=Now;until=0;girl.Tail=1;}
+    internal void Sleep(){Wake();sleep=true;}
+    internal void Act(Pose pose,double duration,double speed=1){Wake();action=pose;actionStart=Now;until=Now+duration;girl.Tail=speed;}
+    internal static Pose Dance(double elapsed){
+        if(elapsed<.35||elapsed>=1.59)return Pose.Spin;
+        return (Pose)((int)Pose.Spin+((int)((elapsed-.35)/.155)+1)%4);
+    }
+    internal string Remind(int minutes,string task){
+        if(timers.Count>=12)return "提醒装满了，先说「取消提醒」清空吧。";
+        var at=DateTime.Now.AddMinutes(minutes);
+        timers.Add(new KeyValuePair<DateTime,string>(at,task));
+        return "好呀，"+at.ToString("HH:mm")+" 叫你"+task+"。记得别退出桌宠哦。";
+    }
+    internal void ClearTimers(){timers.Clear();}
+    void Tick(object sender,EventArgs e){
+        if(!IsVisible||Quitting)return;
+        double now=Now;
+        if(now>=quiet&&bubble.IsVisible)Silence();
+        
+        if(now-previous>.65){
+            previous=now;
+            var dt=DateTime.Now;
+            if(!held&&!sleep&&now>until&&now>quiet&&!Brain.Meal(dt))Chat.Nudge(now,dt);
+            if(Chat.Meals&&Brain.Meal(dt)&&meal!=dt.Date.AddHours(dt.Hour)&&!held&&!Chat.Busy){
+                meal=dt.Date.AddHours(dt.Hour);Act(Pose.Lunch,20);Say("开饭啦！今天也要好好吃饭哦。");
+            }
+            for(int i=timers.Count-1;i>=0;i--)if(dt>=timers[i].Key){
+                string s="时间到啦！别忘了"+timers[i].Value+"～";timers.RemoveAt(i);Act(Pose.Love,4);Chat.Add(s,false);Say(s,true);
+                tray.ShowBalloonTip(4500,Nick.Current+"提醒",s,Forms.ToolTipIcon.Info);
+            }
+        }
+        var state=Brain.State(drag,Chat.Busy,edge!=0,action,now<until,sleep||now-last>180);
+        if(state==Pose.Spin)state=Dance(now-actionStart);
+        if(now>=until)girl.Tail=1;
+        var interval=TimeSpan.FromMilliseconds(state==Pose.Sleep?95:40);
+        if(tick.Interval!=interval)tick.Interval=interval;
+        if(state==Pose.Float||state==Pose.Hide||state==Pose.Think){
+            var mouse=CursorPoint();
+            girl.Look((mouse.X-Left-Width*.5)/285,(mouse.Y-Top-Height*.41)/236,now-girl.Time);
+        }else girl.Look(0,0,now-girl.Time);
+        girl.Mode=state;girl.Time=now;girl.InvalidateVisual();
+    }
+}
+}
+
+
+

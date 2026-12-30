@@ -1,0 +1,206 @@
+﻿using System;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+using System.Windows.Markup;
+using System.Reflection;
+using System.Security.Cryptography;
+
+namespace Mipao {
+internal static class Checks {
+    static void Expect(bool ok,string check){if(!ok)throw new InvalidOperationException(check);}
+    static void Png(Visual visual,string path,int w,int h){
+        var bm=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);bm.Render(visual);
+        var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bm));
+        using(var f=File.Create(path))enc.Save(f);
+    }
+    static byte[] Pixels(BitmapSource frame){
+        var data=new byte[512*512*4];frame.CopyPixels(data,512*4,0);return data;
+    }
+    static int Delta(byte[] a,byte[] b,int x0,int y0,int w,int h,int threshold){
+        int hits=0;
+        for(int y=y0;y<y0+h;y++)for(int x=x0;x<x0+w;x++){
+            int k=(y*512+x)*4;
+            if(Math.Abs(a[k]-b[k])>threshold||Math.Abs(a[k+1]-b[k+1])>threshold||
+                Math.Abs(a[k+2]-b[k+2])>threshold||Math.Abs(a[k+3]-b[k+3])>threshold)hits++;
+        }
+        return hits;
+    }
+    static void Motion(){
+        var rig=new Rig();
+        Expect(Rig.Blink(1.36)==1&&Rig.Blink(1.52)==0&&Rig.Blink(4.25)==1,"blink timing");
+        byte[] a=Pixels(rig.Render(Pose.Float,.05,0,0)), b=Pixels(rig.Render(Pose.Float,.8,0,0));
+        Expect(Delta(a,b,210,419,94,35,0)==0,"fixed shoes");
+        Expect(Delta(a,b,370,275,111,148,24)>120,"tail");
+        Expect(Delta(a,b,85,301,88,93,24)>90,"hair");
+        byte[] left=Pixels(rig.Render(Pose.Float,.35,-1,0)),right=Pixels(rig.Render(Pose.Float,.35,1,0));
+        Expect(Delta(left,right,182,156,140,78,28)>200,"follow eyes");
+        Expect(Delta(left,right,370,279,120,145,0)==0,"tail independent from gaze");
+        var closed=Pixels(rig.Render(Pose.Float,1.36,0,0));
+        Expect(Delta(a,closed,197,187,45,39,65)>90,"eyelid");
+        var actions=new[]{Pose.Love,Pose.Lunch,Pose.Hide,Pose.Sleep,Pose.Think};
+        var joints=new[]{new Int32Rect(211,253,69,42),new Int32Rect(149,229,95,29),new Int32Rect(91,273,72,105),
+                         new Int32Rect(129,165,150,109),new Int32Rect(221,217,40,52)};
+        for(int i=0;i<actions.Length;i++){
+            a=Pixels(rig.Render(actions[i],.03,0,0));b=Pixels(rig.Render(actions[i],.83,0,0));
+            var r=joints[i];
+            Expect(Delta(a,b,r.X,r.Y,r.Width,r.Height,20)>60,"local motion "+actions[i]);
+            if(actions[i]!=Pose.Sleep)Expect(Delta(a,b,205,420,95,33,0)==0,"foot anchor "+actions[i]);
+        }
+    }
+    static void Walls(){
+        foreach(int size in new[]{158,218,282}){
+            var free=new Rect(-1280,60,1280,768);
+            var w=new Whale{Mode=Pose.Hide};
+            var x=w.Dock(-1,size,free,-1280);
+            Expect(Math.Abs(x+w.Clip.Bounds.Left-free.Left)<.01,"left dock");
+            x=w.Dock(1,size,free,-size);
+            Expect(Math.Abs(x+w.Clip.Bounds.Right-free.Right)<.01,"right dock");
+            w.Undock();Expect(w.Clip==null,"release clip");
+        }
+        // The canvas bounds are the work area. Inspect the clipped result, not just a flip flag.
+        const int width=620,height=320;
+        var area=new Rect(0,0,width,height);
+        var scene=new Canvas{Width=width,Height=height,ClipToBounds=true};
+        foreach(int side in new[]{-1,1}){
+            var w=new Whale{Width=320,Height=320,Mode=Pose.Hide,Time=.65};
+            Canvas.SetLeft(w,w.Dock(side,320,area,0));scene.Children.Add(w);
+        }
+        scene.Measure(area.Size);scene.Arrange(area);scene.UpdateLayout();
+        var pic=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+        pic.Render(scene);
+        var pixels=new byte[width*height*4];pic.CopyPixels(pixels,width*4,0);
+        foreach(int side in new[]{-1,1}){
+            int fingers=0,tail=0;
+            for(int d=0;d<200;d++)for(int y=140;y<271;y++){
+                int x=side<0?d:width-1-d;
+                int a=(width*y+x)*4;
+                if(pixels[a+3]<150)continue;
+                if(d<15&&y>=150&&y<=189&&pixels[a+2]>211&&pixels[a+1]>156&&pixels[a+2]>pixels[a]+8)fingers++;
+                if(d>=119&&y>=182&&pixels[a]>pixels[a+2]+18)tail++;
+            }
+            Expect(fingers>18,"hand at wall "+side);
+            Expect(tail>90,"tail inside "+side);
+        }
+        scene.Background=new LinearGradientBrush(Color.FromRgb(222,239,255),Color.FromRgb(240,235,255),0);
+        scene.UpdateLayout();Png(scene,"walls.png",width,height);
+    }
+    internal static int Run(){
+        Motion();
+        var reaction=Reaction.Read("{\"reply\":\"来抱抱\",\"emotion\":\"warm\",\"action\":\"hug\",\"duration\":100,\"tail_speed\":3}");
+        Expect(reaction.Action==Pose.Hug&&reaction.Seconds==12&&reaction.Tail==1.8,"bounded gesture");
+        Expect(Reaction.Read("{\"reply\":\"x\",\"action\":\"exec\",\"memory\":\"密码123\"}").Action==Pose.Float,"reject non gesture");
+        Expect(Reaction.Read("{\"reply\":\"x\",\"expression\":\"blush\"}").Action==Pose.Shy,"shy");
+        Expect(Pet.Dance(.4)==Pose.SpinLeft&&Pet.Dance(.55)==Pose.SpinBack&&Pet.Dance(.7)==Pose.SpinRight,"dance");
+        var date=new DateTime(2026,3,3,12,0,0);
+        string record=Path.Combine(Path.GetTempPath(),"mipao-"+Guid.NewGuid().ToString("N")+".bin");
+        try{
+            Diary.Load(record);var life=Diary.Current;
+            Expect(!life.Allowed(date),"no automatic requests by default");
+            life.Cloud=true;life.Remember("明天考试",date);
+            life.Charge(date);Expect(!life.Allowed(date.AddMinutes(55))&&life.Allowed(date.AddHours(1)),"throttle");
+            life.Charge(date.AddHours(1));life.Charge(date.AddHours(2));
+            Expect(!life.Allowed(date.AddHours(4))&&!life.Allowed(date.AddDays(1).AddHours(-9)),"daily and night limits");
+            Expect(life.Save()&&!File.ReadAllText(record).Contains("明天考试"),"protected notes");
+            Diary.Load(record);
+            Expect(Diary.Current.Next=="2026-03-04"&&Diary.Current.Notes.Contains("考试"),"saved memory");
+        }finally{File.Delete(record);Diary.Current=new Diary();}
+        Expect(Updater.Tag("v1.10.0")>Updater.Tag("v1.9.4"),"version ordering");
+        bool rejected=false;try{Updater.Tag("v1.3.2/other");}catch(InvalidDataException){rejected=true;}
+        Expect(rejected,"bad update tag");
+        rejected=false;try{Updater.Verify(new MemoryStream(new byte[5000]),"v9.0.0",new byte[384]);}catch(CryptographicException){rejected=true;}
+        Expect(rejected,"unsigned update");
+        var extraRig=new Rig();
+        for(int i=7;i<=12;i++){
+            var posePixels=Pixels(extraRig.Render((Pose)i,1,0,0));
+            Expect(posePixels[3]==0&&posePixels[(256*512+256)*4+3]>120,"expression "+i);
+        }
+        Expect(!Home.Valid("TOKEN<secret>")&&Home.Valid("sk-example-only-12345"),"key validation");
+        int minutes;string task;
+        Expect(Brain.Reminder("25分钟后提醒我喝水",out minutes,out task)&&minutes==25&&task=="喝水","reminder");
+        Expect(!Brain.Reminder("0分钟后提醒我喝水",out minutes,out task),"zero");
+        Expect(!Brain.Reminder("1441分钟后提醒我喝水",out minutes,out task),"range");
+        Expect(Brain.Meal(new DateTime(2026,1,1,12,9,0))&&!Brain.Meal(new DateTime(2026,1,1,12,10,0)),"meal");
+        Expect(Brain.State(false,false,true,Pose.Love,false,false)==Pose.Hide,"peek");
+        Expect(Brain.State(false,false,true,Pose.Float,false,true)==Pose.Sleep,"sleep");
+        Expect(Brain.State(true,true,false,Pose.Lunch,true,false)==Pose.Lift,"drag");
+        var rect=new Rect(-1920,0,1920,1080);
+        Expect(Pet.Side(-1910,218,rect)==-1&&Pet.Side(-226,218,rect)==1&&Pet.Side(-800,218,rect)==0,"monitors");
+        var data=Brain.Payload(new[]{new Round{Q="test1",A="reply1"}},"test2",new byte[]{1,2,3});
+        Expect(data.Contains("reply1")&&data.Contains("AQID")&&data.Contains("deepseek-flash"),"chat");
+        Expect(Brain.Parse("{\"choices\":[{\"message\":{\"content\":\"hello\"}}]}")=="hello","answer");
+        bool failed=false;try{Brain.Parse("{}");}catch{failed=true;}Expect(failed,"malformed reply");
+        Expect(Brain.Offline("你好").Contains("咕噜"),"offline");
+        var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+        Walls();
+        var pet=new Pet();
+        var chat=pet.Chat;
+        var root=(Border)chat.Content;
+        var feed=(StackPanel)root.FindName("Feed");
+        var input=(TextBox)root.FindName("Input");
+        input.Text="贴贴";
+        ((Button)root.FindName("Send")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Expect(feed.Children.Count==3&&input.Text=="","send");
+        ((Button)root.FindName("Clean")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Expect(feed.Children.Count==0,"cache");
+        string prefs=Path.Combine(Path.GetTempPath(),"Mipao-"+Guid.NewGuid().ToString("N")+".txt");
+        try{
+            Nick.Load(prefs);
+            var name=(TextBox)root.FindName("NameInput");
+            var save=(Button)root.FindName("SaveName");
+            name.Text="小鲸蓝";
+            save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Expect(((TextBlock)root.FindName("Nickname")).Text=="小鲸蓝" && pet.Title.StartsWith("小鲸蓝"),"rename UI");
+            Expect(File.ReadAllText(prefs)=="小鲸蓝","name stored");
+            Nick.Current=Nick.Default;Nick.Load(prefs);
+            Expect(Nick.Current=="小鲸蓝"&&Brain.Offline("你叫什么").Contains("小鲸蓝"),"reload name");
+            Expect(Brain.Payload(new Round[0],"test",null).Contains("小鲸蓝")&&Brain.Persona.Contains("小鲸蓝"),"online nickname");
+            name.Text="  ";save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Expect(File.ReadAllText(prefs)=="小鲸蓝"&&!Nick.Valid("1234567890123")&&!Nick.Valid("X<>"),"reject bad nickname");
+            ((Button)root.FindName("ResetName")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Nick.Load(prefs);
+            Expect(Nick.Current==Nick.Default&&File.ReadAllText(prefs)==Nick.Default,"default name");
+        }finally{File.Delete(prefs);}
+        var grid=new System.Windows.Controls.Canvas{Width=1090,Height=614,Background=new LinearGradientBrush(Color.FromRgb(223,239,255),Color.FromRgb(230,224,255),30)};
+        for(int i=0;i<6;i++){
+            var pose=(Pose)i;
+            var bitmap=Whale.Frame(pose);
+            var pixels=new byte[4];
+            bitmap.CopyPixels(new Int32Rect(0,0,1,1),pixels,4,0);
+            Expect(pixels[3]<15,"transparent sprite "+pose);
+            bitmap.CopyPixels(new Int32Rect(256,256,1,1),pixels,4,0);
+            Expect(pixels[3]>160,"solid sprite "+pose);
+            var sprite=new Whale{Width=205,Height=205,Mode=pose,Time=1.1};
+            Canvas.SetLeft(sprite,20+i%3*214);Canvas.SetTop(sprite,45+i/3*270);grid.Children.Add(sprite);
+            var label=new TextBlock{Text=new[]{"陪伴","贴贴","探头","午睡","吃白饭","思考"}[i],FontSize=16,FontFamily=new FontFamily("Microsoft YaHei UI"),Foreground=Brushes.MidnightBlue,Width=205,TextAlignment=TextAlignment.Center};
+            Canvas.SetLeft(label,20+i%3*214);Canvas.SetTop(label,254+i/3*270);grid.Children.Add(label);
+        }
+        var moods=new Canvas{Width=720,Height=276,Background=new LinearGradientBrush(Color.FromRgb(225,241,255),Color.FromRgb(243,231,255),30)};
+        for(int i=0;i<3;i++){
+            var pose=new[]{Pose.Shy,Pose.Hug,Pose.Spin}[i];
+            var sprite=new Whale{Width=230,Height=230,Mode=pose,Time=.54};
+            Canvas.SetLeft(sprite,5+240*i);Canvas.SetTop(sprite,3);moods.Children.Add(sprite);
+            var label=new TextBlock{Text=new[]{"害羞藏饭碗","张手抱抱","转圈前的眨眼"}[i],Width=240,FontSize=16,FontFamily=new FontFamily("Microsoft YaHei UI"),Foreground=Brushes.MidnightBlue,TextAlignment=TextAlignment.Center};
+            Canvas.SetLeft(label,i*240);Canvas.SetTop(label,238);moods.Children.Add(label);
+        }
+        moods.Measure(new Size(720,276));moods.Arrange(new Rect(0,0,720,276));moods.UpdateLayout();
+        Png(moods,"moods.png",720,276);
+        chat.Content=null;feed.Children.Clear();
+        chat.Add("我是米泡，今天也想黏在你旁边～\n摸摸头、喂口饭，或者让我提醒你喝水吧。",false);
+        chat.Add("25分钟后提醒我休息",true);
+        chat.Add("好呀，等你忙完，我们一起伸个懒腰！",false);
+        root.Width=398;root.Height=564;Canvas.SetLeft(root,665);Canvas.SetTop(root,25);grid.Children.Add(root);
+        grid.Measure(new Size(1090,614));grid.Arrange(new Rect(0,0,1090,614));grid.UpdateLayout();
+        Png(grid,"preview.png",1090,614);
+        pet.Quitting=true;chat.Close();app.Shutdown();
+        return 0;
+    }
+}
+}
+
+

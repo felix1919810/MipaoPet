@@ -1,0 +1,47 @@
+﻿# 米泡 · MipaoPet
+
+一只住在 Windows 桌面上的鲸鱼娘。不开网络也能陪你吃饭、提醒休息。非官方个人项目。
+
+**[下载 Windows 安装程序](https://github.com/felix1919810/MipaoPet/releases/latest/download/Mipao-Setup.exe)** · [完整压缩包](https://github.com/felix1919810/MipaoPet/releases/latest/download/Mipao-Windows.zip) · [使用说明](使用说明.txt)
+
+![害羞、抱抱和转圈](docs/moods.png)
+
+## 先来试试
+
+- Windows 10 / 11，.NET Framework 4.8。双击 Mipao-Setup.exe，确认后安装至当前账户。桌面提供启动和卸载快捷方式。
+- 单击贴贴，双击聊天，右键设置。拖到边缘探头。试试「转圈」「抱抱」「藏饭碗」「25分钟后提醒我喝水」。
+- Ctrl + Alt + M 聊天；Ctrl + Alt + S 框选截图。先预览，确认后才发送。
+- 设置 → 一键更新。只接收本仓库最新正式版，不跟踪每次提交。安装后当前会话继续，托盘退出并重新打开生效。v1.2.1 及更早的版本需先手动升级一次。
+
+![离线聊天和动作](docs/preview.png)
+
+## 连接和数据
+
+默认离线。在线模式使用个人 DeepSeek API Key（设置或 DEEPSEEK_API_KEY）。服务可能计费。普通请求附最近 6 轮在线文本、称呼、小本子、上次心情及本地时间。AI 只从预置动画选择动作，不能用动作字段执行指令。
+
+「记住 明天要考试」会先征得确认；设置中可以编辑或删除记忆。当前账户下的 key.bin 和 diary.bin 使用 Windows DPAPI 加密，宠物昵称为本地文本。聊天记录不写入桌宠配置。主动 AI 消息需另行开启，在在线模式白天最多 3 次/天、间隔至少 60 分钟，不自动截屏。可分别关闭主动陪伴与主动 API。
+
+DSH 是独立可选入口。手动确认任务后使用本机已配置的只读 headless 模式及其凭据，不向它传递小本子、历史对话或截图。第三方服务与工具可能保存记录。
+
+## 构建及自测
+
+在 64 位 Windows PowerShell 5.1 中运行：
+
+```powershell
+.\build.ps1
+.\build\Mipao.exe
+```
+
+使用 Windows 自带 .NET Framework 编译器和 WPF。构建会先执行 --check；包括本地对话、动作锚点、贴边方向、昵称、记忆、限流和签名拒绝测试。不需要生产密钥。安装程序位于 release。角色图基于用户提供的参考图生成，项目未声明第三方品牌授权。
+
+## 维护者发布
+
+1. 修改 src/Main.cs 中 AssemblyVersion（例 1.3.1.0），同步说明，提交并推送 main。
+2. 在初次签名的 Windows 用户和机器上，依次运行 `powershell.exe -NoProfile -File build.ps1` 和 `powershell.exe -NoProfile -File tools\Sign.ps1`。不要再次初始化密钥。
+3. 打开 [新建 Release](https://github.com/felix1919810/MipaoPet/releases/new)，使用匹配的标签 v1.3.1，上传同一次构建的 Mipao-Setup.exe、Mipao-Setup.exe.sig 和 Mipao-Windows.zip，设为最新正式版。不要复用旧标签或覆盖既有资产。
+4. 发布后执行安装程序的 --probe-release 检查，退出码 0 表示客户端读取到了匹配版本并验证了公开安装包签名。此命令不会安装。
+5. 可用 `powershell.exe -NoProfile -File tools\Test-Upgrade.ps1 -Previous 旧版安装包路径` 检查拒绝篡改和替换旧文件。
+
+更新源固定为本仓库的 GitHub Releases。客户端内置公开验签密钥，校验仓库、标签、文件名及 SHA-256 绑定的 RSA 签名，拒绝降级。这不是 Windows Authenticode 签名。上次安装备份为 %LOCALAPPDATA%\MipaoPet\Mipao.previous。如需恢复，先退出桌宠，将现版另存，把备份恢复为 Mipao.exe。
+
+**签名私钥只保存在首次发布机器的 Windows 当前用户密钥容器，不在仓库中，不可导出。** 不要删除该用户配置或重建密钥；更换机器前需要用旧密钥发布信任新密钥的过渡版本。丢失密钥后用户需手动安装新的可信版本。
