@@ -44,6 +44,16 @@ internal sealed class Snip:Form {
             using(var font=new Font("Microsoft YaHei UI",13))g.DrawString("拖动选择范围   ·   Esc 或右键取消   ·   不会自动上传",font,Brushes.White,28,24);
         }
     }
+    internal static Rectangle Pick(){
+        var r=Screen.FromPoint(Cursor.Position).Bounds;
+        using(var bmp=new Bitmap(r.Width,r.Height,PixelFormat.Format24bppRgb)){
+            using(var g=Graphics.FromImage(bmp))g.CopyFromScreen(r.Location,Point.Empty,r.Size);
+            using(var form=new Snip(r,bmp)){
+                if(form.ShowDialog()!=DialogResult.OK)return Rectangle.Empty;
+                var picked=form.area;picked.Offset(r.Location);return picked;
+            }
+        }
+    }
     internal static byte[] Take(){
         var r=Screen.FromPoint(Cursor.Position).Bounds;
         using(var bmp=new Bitmap(r.Width,r.Height,PixelFormat.Format24bppRgb)){

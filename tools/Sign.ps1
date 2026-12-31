@@ -27,6 +27,16 @@ try{
   [IO.File]::WriteAllText((Join-Path $root 'release\Mipao-update.txt'),$descriptor,[Text.Encoding]::ASCII)
   $archive=Join-Path $root 'release\Mipao-Windows.zip'
   Add-Type -AssemblyName System.IO.Compression.FileSystem
+  Add-Type -AssemblyName System.IO.Compression
+  # Allow the app to validate the enclosed executable offline. Sign the final ZIP afterwards.
+  $container=[IO.Compression.ZipFile]::Open($archive,[IO.Compression.ZipArchiveMode]::Update)
+  try{
+    $prior=$container.GetEntry('Mipao-update.txt')
+    if($prior){$prior.Delete()}
+    $meta=$container.CreateEntry('Mipao-update.txt')
+    $out=$meta.Open()
+    try{$bytes=[Text.Encoding]::ASCII.GetBytes($descriptor);$out.Write($bytes,0,$bytes.Length)}finally{$out.Dispose()}
+  }finally{$container.Dispose()}
   $z=[IO.Compression.ZipFile]::OpenRead($archive)
   try{
     $entries=@($z.Entries | Where-Object FullName -ceq 'Mipao-Setup.exe')

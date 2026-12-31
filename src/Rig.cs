@@ -9,6 +9,12 @@ namespace Mipao {
 // Evaluate the inverse deformation at cage nodes; interpolate texture coordinates
 // between adjacent nodes. A common warp keeps the outline continuous at joints.
 internal sealed class Rig {
+    internal double TouchAt=-10;
+    internal int TouchZone=-1;
+    internal static double Impulse(double elapsed){
+        if(elapsed<=0||elapsed>=1.2)return 0;
+        return Math.Sin(elapsed*14)*Math.Exp(-elapsed*3.9)*(1-elapsed/1.2);
+    }
     const int Size=512, Cell=8, Nodes=Size/Cell+1;
     const int Fixed=256;
     readonly int[] mapX=new int[Nodes*Nodes],mapY=new int[Nodes*Nodes];
@@ -140,6 +146,11 @@ internal sealed class Rig {
         double roll=(lift?.112*Math.Sin(5.2*t):think?.062*slow:love?.048*attention:.026*slow)+lookX*.028;
         double glance=lookX*6+peekOut;
         double nod=lookY*4-2.4*air+(meal?6*raise+1.5*chew:love?-5*push:think?2.6*attention:0);
+        double press=Impulse(t-TouchAt),follow=Impulse(t-TouchAt-.085);
+        if(TouchZone==0){nod+=17*press;fluff+=19*follow;roll+=.07*follow;}
+        if(TouchZone==1){roll-=.13*press;glance+=8*follow;}
+        if(TouchZone==2){tailAngle+=.55*press;curlsR+=1.6*follow;}
+        if(TouchZone==3){attention+=1.5*press;nod+=7*follow;}
         double heart=Math.Sin(t*4.2);
         double skirt=Math.Sin(t*2.7-2);
         for(int row=0;row<Nodes;row++)for(int col=0;col<Nodes;col++){

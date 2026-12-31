@@ -45,6 +45,7 @@ public sealed class Whale : FrameworkElement {
     public static BitmapSource Frame(Pose mode){return (int)mode>=7?extra[(int)mode-7]:poses[mode==Pose.Lift?0:(int)mode];}
     public Whale(){ RenderOptions.SetBitmapScalingMode(this,BitmapScalingMode.HighQuality); }
     readonly Rig body=new Rig();
+    internal void Touch(int zone,double now){body.TouchZone=zone;body.TouchAt=now;frame=null;}
     double gazeX,gazeY;
     public void Look(double x,double y,double dt){
         double strength=1-Math.Exp(-Math.Min(.2,Math.Max(0,dt))*10);

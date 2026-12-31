@@ -39,6 +39,28 @@ catch{
 }
 if(!$blocked -or (Test-Path $backup) -or (Get-FileHash $prior).Hash -ne $orig){throw 'Changed metadata was not rejected safely'}
 Write-Host 'PASS: signed mirror metadata bound to release; changed digest rejected.'
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$import=$t.GetMethod('LocalZip',[Reflection.BindingFlags]'Static,NonPublic')
+$archive=Join-Path $root 'release\Mipao-Windows.zip'
+$imported=$import.Invoke($null,@([string]$archive))
+$importBytes=$imported.GetType().GetField('Bytes',$fields).GetValue($imported)
+if([Convert]::ToBase64String($importBytes) -cne [Convert]::ToBase64String([IO.File]::ReadAllBytes($current))){throw 'Imported ZIP does not match installer'}
+$changedZip=Join-Path $work 'tampered.zip'
+Copy-Item -LiteralPath $archive -Destination $changedZip
+$container=[IO.Compression.ZipFile]::Open($changedZip,[IO.Compression.ZipArchiveMode]::Update)
+try{
+    $f=$container.GetEntry('Mipao-Setup.exe').Open()
+    try{$f.Position=512;$b=$f.ReadByte();$f.Position=512;$f.WriteByte($b -bxor 1)}finally{$f.Dispose()}
+}finally{$container.Dispose()}
+$blocked=$false
+try{$null=$import.Invoke($null,@([string]$changedZip))}
+catch{
+    if($_.Exception.GetBaseException() -isnot [Security.Cryptography.CryptographicException]){throw}
+    $blocked=$true
+}
+if(!$blocked -or (Test-Path $backup) -or (Get-FileHash $prior).Hash -ne $orig){throw 'Unsafe offline ZIP'}
+Write-Host 'PASS: offline ZIP matches release; tampered installer rejected before swap.'
 function Reject([byte[]]$testSig){
     $blocked=$false
     try{$replace.Invoke($stage,$prior,$tag,$testSig)}

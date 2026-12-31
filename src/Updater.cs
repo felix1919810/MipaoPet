@@ -19,10 +19,18 @@ internal static class Updater {
     internal static readonly Version Current=Assembly.GetExecutingAssembly().GetName().Version;
     internal const string Archive="Mipao-Windows.zip",ZipInfo="Mipao-zip.txt",Info="Mipao-update.txt";
     const int MaxPackage=32*1024*1024;
-    static HttpClient NewClient(){
+    internal static int ProxyPort(string input){
+        string value=(input??"").Trim();
+        if(value.Length==0)return 0;
+        int port;
+        if(!Regex.IsMatch(value,@"^[0-9]{1,5}$")||!Int32.TryParse(value,out port)||port<1||port>65535)
+            throw new ApplicationException("请只填本机 HTTP 或混合代理端口（1–65535），留空跟随系统。");
+        return port;
+    }
+    static HttpClient NewClient(int port=0){
         // The user can enable the Windows proxy after launching the pet.
         return new HttpClient(new HttpClientHandler{
-            AllowAutoRedirect=false,UseCookies=false,UseProxy=true,Proxy=System.Net.WebRequest.GetSystemWebProxy(),
+            AllowAutoRedirect=false,UseCookies=false,UseProxy=true,Proxy=port==0?System.Net.WebRequest.GetSystemWebProxy():new System.Net.WebProxy("http://127.0.0.1:"+port),
             AutomaticDecompression=System.Net.DecompressionMethods.GZip|System.Net.DecompressionMethods.Deflate
         }){Timeout=TimeSpan.FromSeconds(155),MaxResponseContentBufferSize=MaxPackage};
     }
@@ -95,7 +103,7 @@ internal static class Updater {
         throw new InvalidDataException();
     }
     internal static async Task<byte[]> Get(HttpClient client,int route,string url,int max,Action<string> progress){
-        var uri=new Uri(url);int seconds=max>1500000?150:30;
+        var uri=new Uri(url);int seconds=max>1500000?90:10;
         using(var limit=new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(seconds))){
             try{
                 for(int i=0;i<6;i++){
@@ -233,6 +241,32 @@ internal static class Updater {
             string hash=BitConverter.ToString(sha.ComputeHash(zip)).Replace("-","").ToLowerInvariant();
             if(hash!=item.ArchiveHash)throw new CryptographicException("压缩包摘要不匹配");
         }
+        return VerifiedExe(item,zip);
+    }
+    internal static Candidate LocalZip(string file){
+        if(!String.Equals(Path.GetExtension(file),".zip",StringComparison.OrdinalIgnoreCase)||
+           (File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
+        byte[] bytes;
+        using(var input=File.Open(file,FileMode.Open,FileAccess.Read,FileShare.Read)){
+            if(input.Length<1024||input.Length>MaxPackage)throw new InvalidDataException();
+            int expected=(int)input.Length;
+            using(var reader=new BinaryReader(input))bytes=reader.ReadBytes(expected);
+            if(bytes.Length!=expected)throw new InvalidDataException();
+        }
+        Candidate item;
+        using(var archive=new ZipArchive(new MemoryStream(bytes,false),ZipArchiveMode.Read)){
+            var list=archive.Entries.Where(e=>e.FullName==Info).ToList();
+            if(list.Count!=1||list[0].Length>1024)throw new InvalidDataException();
+            using(var reader=new BinaryReader(list[0].Open())){
+                var descriptor=reader.ReadBytes(1025);
+                if(descriptor.Length!=list[0].Length)throw new InvalidDataException();
+                item=Descriptor(descriptor);
+            }
+        }
+        item.Bytes=VerifiedExe(item,bytes);
+        return item;
+    }
+    static byte[] VerifiedExe(Candidate item,byte[] zip){
         using(var archive=new ZipArchive(new MemoryStream(zip,false),ZipArchiveMode.Read)){
             // Never extract arbitrary entries or paths. Read just the exact root-level package.
             var entries=archive.Entries.Where(x=>x.FullName==Package).ToList();
@@ -263,8 +297,8 @@ internal static class Updater {
         }
         throw new ApplicationException(String.Join("\n",failed)+"\n可换线路或使用浏览器下载。");
     }
-    internal static async Task<Candidate> Obtain(int selected,bool probe,Action<string> progress){
-        using(var client=NewClient()){
+    internal static async Task<Candidate> Obtain(int selected,bool probe,Action<string> progress,int port=0){
+        using(var client=NewClient(port)){
             return await Download(client,selected,probe,false,progress).ConfigureAwait(false);
         }
     }
@@ -281,18 +315,13 @@ internal static class Updater {
                     progress(name+" · 检查"+stage+"…");
                     Candidate item=null;
                     if(!zip&&route==1){
-                        // Keep support for releases predating the two signed metadata files.
+                        // One signed endpoint, rather than an HTML redirect, API and separate signature.
                         try{
-                            string tag=await Latest(client).ConfigureAwait(false);
-                            item=new Candidate{Tag=tag};
-                        }catch(Exception ex){
-                            if(!Transport(ex)&&!(ex is ApplicationException||ex is ArgumentException||
-                               ex is FormatException||ex is KeyNotFoundException||ex is InvalidCastException))throw;
-                        }
-                        if(item==null){
-                            progress(name+" · 改用签名清单…");
                             item=Descriptor(await Get(client,route,Url(route,pinned,Info),1024,s=>{}).ConfigureAwait(false));
+                        }catch(TransferError ex){
+                            if(ex.Message!="HTTP 404")throw;
                         }
+                        if(item==null)item=new Candidate{Tag=await Latest(client).ConfigureAwait(false)};
                     }else{
                         string meta=Url(route,pinned,zip?ZipInfo:Info);
                         var raw=await Get(client,route,meta,zip?1536:1024,s=>{}).ConfigureAwait(false);
@@ -393,15 +422,38 @@ internal sealed partial class Chat {
         };
         Click("Update",()=>UpdateClick(false));
         Click("CheckRoute",()=>UpdateClick(true));
+        Click("ImportZip",ImportZip);
         Click("WebUpdate",()=>{
             if(writing)return;
             int route=box.SelectedIndex==0?1:box.SelectedIndex;
             try{
                 string url=Updater.Url(route,null,Updater.Archive);
                 using(var p=Process.Start(new ProcessStartInfo(url){UseShellExecute=true})){}
-                label.Text="已请求浏览器下载 ZIP。请从托盘退出米泡，解压后运行 Mipao-Setup.exe，无须卸载。";
+                label.Text="下载后点「导入 ZIP」，选原压缩包即可验签更新，无需解压或卸载。";
             }catch{label.Text="无法打开默认浏览器，请从项目发布页手动下载。";}
         });
+    }
+    async void ImportZip(){
+        if(writing||Busy||taking)return;
+        var label=Get<TextBlock>("UpdateInfo");
+        var picker=new Microsoft.Win32.OpenFileDialog{Title="选择米泡官方更新包",Filter="米泡更新包 (*.zip)|*.zip",CheckFileExists=true};
+        if(picker.ShowDialog(this)!=true)return;
+        var file=picker.FileName;
+        bool installing=false;writing=true;
+        try{
+            var issue=Updater.InstallIssue();
+            if(issue!=null){label.Text=issue;return;}
+            label.Text="离线核验安装包签名…";
+            var item=await Task.Run(()=>Updater.LocalZip(file));
+            if(pet.Quitting)return;
+            if(Updater.Tag(item.Tag)<=Updater.Current){label.Text="所选版本 "+item.Tag+" 不比当前版本新，未安装。";return;}
+            if(System.Windows.MessageBox.Show(this,"已验证米泡 "+item.Tag+" 安装包签名。更新并保留旧版备份？","离线更新",System.Windows.MessageBoxButton.YesNo)!=System.Windows.MessageBoxResult.Yes){label.Text="已取消，未安装。";return;}
+            installing=true;Updater.Install(item);
+            label.Text=item.Tag+" 已安装。请从托盘退出再打开。";
+        }catch(CryptographicException){label.Text="签名不符，未使用此包。请从官方重新下载。";}
+        catch(InvalidDataException){label.Text="请选 v1.6.0 或更高版本的原始 ZIP，不能使用旧包或源码 ZIP。";}
+        catch(Exception e){label.Text=(installing?"安装失败：":"导入失败：")+Updater.Reason(e);}
+        finally{writing=false;}
     }
     async void UpdateClick(bool test){
         if(writing||Busy||taking)return;
@@ -415,10 +467,11 @@ internal sealed partial class Chat {
         try{
             var issue=Updater.InstallIssue();
             if(!test&&issue!=null){label.Text=issue;return;}
-            label.Text="正在读取 Windows 系统代理设置…";
+            int port=Updater.ProxyPort(Get<TextBox>("ProxyPort").Text);
+            label.Text=port==0?"正在读取 Windows 系统代理设置…":"正在使用本机代理端口 "+port+"…";
             var item=await Task.Run(()=>Updater.Obtain(selected,test,s=>{
                 Dispatcher.BeginInvoke(new Action(()=>{if(writing&&!pet.Quitting&&watch.IsRunning)label.Text=s;}));
-            }));
+            },port));
             watch.Stop();
             if(pet.Quitting)return;
             string via=Updater.Names[item.Route];
@@ -431,7 +484,7 @@ internal sealed partial class Chat {
             label.Text="下载及验签通过，正在安装…";
             Updater.Install(item);
             done=true;label.Text=via+" · "+item.Tag+" 已安装。托盘退出再打开生效。";
-        }catch(ApplicationException e){label.Text=e.Message;}
+        }catch(ApplicationException e){label.Text=e.Message+"\n也可在另一台设备下载官方 ZIP，传到此电脑后点击「导入 ZIP」。";}
         catch(CryptographicException e){label.Text=(installing?"安装文件签名不匹配":e.Message)+"。已停止更新，请勿运行可疑文件。";}
         catch(Exception e){label.Text=(installing?"安装阶段：":"检查阶段：")+Updater.Reason(e)+(installing?"。请退出米泡后手动覆盖安装。":"");}
         finally{

@@ -27,6 +27,12 @@ internal sealed class Pet : Window {
     internal bool Quitting;
     bool held,drag,sleep;
     int edge,hugs;
+    double lastTouch=-10;
+    int streak,zone=-1;
+    internal static int Region(double x,double y,bool mirrored){
+        if(mirrored)x=1-x;
+        return y<.31?0:y>.5&&x>.7?2:y<.56?1:3;
+    }
     Point start,origin;
     double last,until,quiet,previous,actionStart;
     internal bool HasTimers{get{return timers.Count!=0;}}
@@ -147,8 +153,24 @@ internal sealed class Pet : Window {
         if(!held)return;
         held=false;ReleaseMouseCapture();
         if(drag){drag=false;Snap();return;}
-        Act(Pose.Love,2.6);
-        var words=new[]{"你摸到我的呆毛啦！","再靠近一点点嘛～","今天也想陪你到下班。","咕噜，给你一颗小心心！"};
+        var pt=e.GetPosition(girl);
+        int touched=Region(pt.X/Width,pt.Y/Height,edge>0);
+        streak=zone==touched&&Now-lastTouch<3?streak+1:1;
+        lastTouch=Now;zone=touched;girl.Touch(zone,Now);
+        string[] words;
+        if(edge!=0){
+            Act(Pose.Hide,2,1.2,"wink");
+            words=new[]{"嘘，我只露了半张脸也能被你发现呀。","这边有点挤，拉我出来嘛。"};
+        }else if(zone==0){
+            if(streak>=3){Act(Pose.Shy,3,1.1,"blush");words=new[]{"再揉下去，我的刘海就要翘起来啦……","好啦好啦，换我摸摸你！"};}
+            else{Act(Pose.Float,2,1.15,"blush");words=new[]{"嗯……这里，再摸一下。","你摸到我的呆毛啦！"};}
+        }else if(zone==1){
+            Act(Pose.Float,1.7,1.2,"wink");words=new[]{"眨一下眼，是我们的小暗号。","今天也想挨着你。"};
+        }else if(zone==2){
+            Act(Pose.Float,1.7,1.4,"surprise");words=new[]{"哎呀！尾巴尖最怕痒啦！","刚才那下水花可不算我泼的。"};
+        }else{
+            Act(Pose.Hug,2.6,1.1,"smile");words=new[]{"来，抱一小会儿。","今天的抱抱还没领完呢！"};
+        }
         var greeting=words[hugs++%words.Length];Speak(greeting);Say(greeting);
     }
     void Snap(){

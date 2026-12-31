@@ -124,6 +124,11 @@ internal static class Checks {
             }
             var fromDisk=Dsh.ReadChoice(profile);
             Expect(fromDisk.Unavailable==null&&fromDisk.Electron,"reopen saved EXE");
+            var write=fromDisk.StartInfo(dir,false,null,true);
+            Expect(write.WorkingDirectory==dir&&write.Arguments.EndsWith(" --permission-mode workspace-write -")&&write.EnvironmentVariables["DSH_PERMISSION_MODE"]=="workspace-write","opt in workspace write");
+            bool refusedRoot=false;
+            try{fromDisk.StartInfo(Path.GetPathRoot(dir),false,null,true);}catch(ApplicationException){refusedRoot=true;}
+            Expect(refusedRoot&&!fromDisk.StartInfo(dir,false).Arguments.Contains("workspace-write"),"reject root and preserve read default");
             string overlay=null;
             try{
                 using(var login=new Dsh.LoginPatch(dir)){
@@ -222,6 +227,11 @@ internal static class Checks {
         scene.UpdateLayout();Png(scene,"walls.png",width,height);
     }
     static async Task UpdateTests(){
+        Expect(Updater.ProxyPort("")==0&&Updater.ProxyPort("7890")==7890,"system or loopback proxy");
+        foreach(var bad in new[]{"0","localhost","-1","65536","user:pass"}){
+            bool blocked=false;try{Updater.ProxyPort(bad);}catch(ApplicationException){blocked=true;}
+            Expect(blocked,"reject malformed proxy port");
+        }
         const string url="https://github.com/felix1919810/MipaoPet/releases/";
         Expect(Updater.Url(1,"v1.5.1",Updater.Package)==url+"download/v1.5.1/Mipao-Setup.exe","direct package");
         Expect(Updater.Url(2,null,"Mipao-update.txt")=="https://gh-proxy.com/"+url+"latest/download/Mipao-update.txt","mirror discovery");
@@ -362,8 +372,22 @@ internal static class Checks {
         Action<string> press=id=>((Button)root.FindName(id)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var desk=(Border)root.FindName("DeskCard");
         var auth=(CheckBox)root.FindName("DshLogin");
+        Expect(root.FindName("ImportZip") is Button&&root.FindName("CheckAccount") is Button,"update and dsh tests");
+        press("GoUpdate");Expect(((FrameworkElement)root.FindName("PageUpdate")).Visibility==Visibility.Visible&&((FrameworkElement)root.FindName("PageConnect")).Visibility==Visibility.Collapsed,"update tab");
+        press("GoConnect");Expect(((FrameworkElement)root.FindName("PageConnect")).Visibility==Visibility.Visible,"connect tab");press("GoHome");
+        var a1=new byte[180];var b1=new byte[180];b1[0]=255;
+        Expect(ViewSession.Changed(null,a1)&&!ViewSession.Changed(a1,b1),"ignore tiny changes");
+        for(int j=0;j<10;j++)b1[j]=125;
+        Expect(ViewSession.Changed(a1,b1),"notice screen change");
+        string vision=ViewSession.Request(new byte[]{1,2,3});
+        Expect(vision.Contains("data:image/jpeg;base64,AQID")&&!vision.Contains("computer_action")&&!vision.Contains("仅作为偏好资料"),"isolated viewing context");
+        Expect(Pet.Region(.45,.2,false)==0&&Pet.Region(.5,.44,false)==1&&Pet.Region(.82,.65,false)==2&&Pet.Region(.18,.65,true)==2&&Pet.Region(.52,.7,false)==3,"touch zones");
+        Expect(Rig.Impulse(-1)==0&&Rig.Impulse(.1)>.25&&Rig.Impulse(1.3)==0,"touch recovery");
+        Expect(Brain.Offline("到家了").Contains("尾巴"),"offline home");
+        press("Online");Expect(((Button)root.FindName("Watch")).Visibility==Visibility.Visible,"online watch control");
         Expect(auth.Visibility==Visibility.Collapsed&&auth.IsChecked==false,"auth hidden by default");
         press("Agent");Expect(auth.Visibility==Visibility.Visible&&auth.IsChecked==false,"explicit opt in");
+        Expect(!((CheckBox)root.FindName("AllowWrite")).IsEnabled&&((Button)root.FindName("Watch")).Visibility==Visibility.Collapsed,"no write before folder");
         auth.IsChecked=true;
         input.Text="关闭微信";press("Send");
         Expect(!chat.Busy&&desk.Visibility==Visibility.Visible&&((TextBlock)root.FindName("DeskText")).Text.Contains("主窗口"),"local first in DSH");

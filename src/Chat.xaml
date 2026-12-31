@@ -77,9 +77,19 @@
       </StackPanel>
      </StackPanel>
     </Border>
+    <Border Name="WorkspaceCard" Background="#E8EFFF" Visibility="Collapsed" CornerRadius="14" Padding="10,8" Margin="0,0,0,8">
+     <StackPanel>
+      <DockPanel>
+       <Button DockPanel.Dock="Right" Name="ClearFolder" Content="重置" Background="White" Padding="8,4" Margin="5,0,0,0"/>
+       <Button DockPanel.Dock="Right" Name="PickFolder" Content="选目录" Background="White" Padding="8,4"/>
+       <TextBlock Name="FolderName" VerticalAlignment="Center" Text="默认工作区 · 只读" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="#355693"/>
+      </DockPanel>
+      <CheckBox Name="AllowWrite" IsEnabled="False" Content="仅下一次允许工作区写入" Margin="2,8,0,0" Foreground="#95442D"/>
+     </StackPanel>
+    </Border>
     <CheckBox Name="DshLogin" Content="使用 DSH 已保存的凭据" Visibility="Collapsed" IsChecked="False"
      Margin="2,2,0,9" Foreground="#345798" FontSize="13" ToolTip="只对确认的任务启用。由 DSH 自己读取账号或密钥，不使用米泡保存的 Key。"/>
-    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+    <StackPanel Name="Shortcuts" Orientation="Horizontal" Margin="0,0,0,10">
     <Button Name="Hug" Content="贴贴" Background="#FFE8F1" Foreground="#B94E7A"/>
     <Button Name="Rice" Content="喂白饭" Margin="6,0" Background="#FFF0D8" Foreground="#985C32"/>
     <Button Name="Focus" Content="专注 25 分钟" Background="#E1F5F2" Foreground="#25776D"/>
@@ -101,15 +111,26 @@
        <Button Name="Capture" ToolTip="选区截图 · Ctrl+Alt+S" Background="#EDF3FF">
         <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE722;" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="截图"/></StackPanel>
        </Button>
-       <Button Name="DeskHelp" Margin="6,0,0,0" Content="电脑助手" Background="#EDF3FF" ToolTip="查看本机指令 · 执行前确认"/>
+       <Button Name="Watch" Content="陪看" Margin="5,0,0,0" Background="#DDF6EE" Foreground="#156556" Padding="9,7" Visibility="Collapsed" ToolTip="框选区域，画面有变化才发给 DeepSeek，最多 5 分钟"/>
+       <Button Name="DeskHelp" Margin="5,0,0,0" Content="助手" Background="#EDF3FF" ToolTip="查看本机指令 · 执行前确认"/>
       </StackPanel>
      </DockPanel>
     </StackPanel>
    </Border>
   </Grid>
-  <ScrollViewer Name="Preferences" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-   <StackPanel Margin="20,15,20,20">
-    <TextBlock FontSize="17" FontWeight="Bold" Text="鲸鱼娘的设置"/>
+  <DockPanel Name="Preferences" Grid.Row="1" Visibility="Collapsed" Margin="14,12,14,12">
+   <UniformGrid DockPanel.Dock="Top" Rows="1" Margin="0,0,0,10">
+    <Button Name="GoHome" Content="陪伴" Margin="2,0"/>
+    <Button Name="GoConnect" Content="连接" Margin="2,0"/>
+    <Button Name="GoDiary" Content="记忆" Margin="2,0"/>
+    <Button Name="GoUpdate" Content="更新" Margin="2,0"/>
+   </UniformGrid>
+   <Button DockPanel.Dock="Bottom" Name="Back" Content="回去聊天" Margin="0,10,0,0" Padding="10,9"/>
+   <Border Background="White" CornerRadius="16" Padding="12,8">
+   <ScrollViewer Name="PrefScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel Margin="0,0,4,8">
+    <StackPanel Name="PageUpdate" Visibility="Collapsed">
+    <TextBlock FontSize="16" FontWeight="Bold" Text="版本与下载" Margin="0,6,0,0"/>
     <Border Background="#E6EDFF" Padding="10" CornerRadius="12" Margin="0,10,0,0">
      <StackPanel>
       <DockPanel><Button DockPanel.Dock="Right" Name="Update" Background="#4168E6" Foreground="White" Content="一键更新"/><TextBlock Name="BuildLabel" VerticalAlignment="Center" FontSize="13" Foreground="#345798"/></DockPanel>
@@ -117,13 +138,20 @@
        <TextBlock Text="更新线路" Foreground="#345798" VerticalAlignment="Center" Margin="0,0,10,0"/>
        <ComboBox Name="UpdateRoute" MinHeight="30" FontSize="13" Padding="7,4" VerticalContentAlignment="Center" ToolTip="自动：GitHub → gh-proxy.com → ghproxy.net。手动选定后只走该线路。"/>
       </DockPanel>
+      <DockPanel Margin="0,10,0,0">
+       <TextBox DockPanel.Dock="Right" Name="ProxyPort" Width="68" MaxLength="5" VerticalContentAlignment="Center" Padding="5" BorderBrush="#C6D7FC" ToolTip="仅用于本次启动期间的更新，填本机代理软件的 HTTP 或混合端口"/>
+       <TextBlock Text="本机 HTTP 代理端口&#x0a;留空跟随系统 · 仅更新使用" FontSize="12" Foreground="#50688D"/>
+      </DockPanel>
       <WrapPanel Margin="0,7,0,0">
        <Button Name="CheckRoute" Content="检测线路" Background="White" Padding="10,5" ToolTip="按所选线路实际下载、验签，不安装。自动模式测试到首条成功线路。"/>
        <Button Name="WebUpdate" Content="浏览器下载" Margin="6,0,0,0" Background="White" Padding="10,5" ToolTip="在默认浏览器中打开所选线路的完整 ZIP 包。自动模式使用 GitHub。"/>
+       <Button Name="ImportZip" Content="导入 ZIP" Margin="6,0,0,0" Background="White" Padding="8,5" ToolTip="无需联网，验证新版 ZIP 内的安装包签名"/>
       </WrapPanel>
       <TextBlock Name="UpdateInfo" Text="自动模式先直连，失败后尝试第三方加速。所有线路都校验签名。" Margin="0,7,0,0" LineHeight="18" Foreground="#50688D"/>
      </StackPanel>
     </Border>
+    </StackPanel>
+    <StackPanel Name="PageHome">
     <TextBlock Text="桌宠昵称" FontWeight="SemiBold" FontSize="14" Margin="0,14,0,6"/>
     <DockPanel>
      <Button DockPanel.Dock="Right" Name="SaveName" Content="保存昵称" Foreground="White" Background="#4168E6" Margin="8,0,0,0"/>
@@ -131,6 +159,8 @@
      <TextBox Name="NameInput" Padding="7,6" VerticalContentAlignment="Center" FontSize="14" BorderBrush="#D2DFF8" MaxLength="12"/>
     </DockPanel>
     <TextBlock Name="NameNotice" Foreground="#516588" Margin="0,6,0,2" LineHeight="19" Text="1–12 个字符，在线和 DSH 对话会使用这个名字。"/>
+    </StackPanel>
+    <StackPanel Name="PageConnect" Visibility="Collapsed">
     <TextBlock Text="DeepSeek API Key" FontWeight="SemiBold" FontSize="14" Margin="0,16,0,6"/>
     <Grid>
      <PasswordBox Name="Secret" MaxLength="1024" Padding="9" FontSize="14" BorderBrush="#D2DFF8" Background="White"/>
@@ -140,7 +170,7 @@
     <StackPanel Orientation="Horizontal"><Button Name="Save" Background="#4168E6" Foreground="White" Content="加密保存"/><Button Margin="6,0" Name="TryKey" Content="测试连接"/><Button Name="Forget" Content="删除本机密钥"/></StackPanel>
     <DockPanel Margin="0,16,0,6">
      <Button DockPanel.Dock="Right" Name="TestDsh" Content="测试入口" Padding="10,5" ToolTip="仅查看 headless 命令帮助，不提交聊天"/>
-     <TextBlock Text="DSH · 独立只读任务" FontWeight="SemiBold" VerticalAlignment="Center" FontSize="14"/>
+     <TextBlock Text="DSH · 本机任务" FontWeight="SemiBold" VerticalAlignment="Center" FontSize="14"/>
     </DockPanel>
     <TextBlock Name="Cli" Foreground="#516588" Margin="0,0,0,8" LineHeight="19"/>
     <WrapPanel Margin="0,0,0,5">
@@ -153,7 +183,9 @@
      <Button DockPanel.Dock="Right" Name="ApplyDsh" Content="应用" Margin="6,0,0,0" Padding="10,6"/>
      <TextBox Name="DshPath" MaxLength="1024" Padding="7,5" FontSize="13" BorderBrush="#D2DFF8" VerticalContentAlignment="Center" ToolTip="可以粘贴资源管理器「复制文件地址」得到的带引号路径，按回车应用。"/>
     </DockPanel>
-    <Separator Background="#D9E4FC"/>
+    <Button Name="CheckAccount" Content="实测 DSH 桌面登录 · 发送一次 OK" Background="#E1F5F2" Foreground="#176758"/>
+    </StackPanel>
+    <StackPanel Name="PageDiary" Visibility="Collapsed">
     <TextBlock FontWeight="SemiBold" FontSize="14" Text="我的小本子" Margin="0,12,0,6"/>
     <TextBlock Text="想让我怎么称呼你？" Margin="0,0,0,5"/>
     <TextBox Name="Friend" MaxLength="12" Padding="7" BorderBrush="#D2DFF8"/>
@@ -164,12 +196,17 @@
     <CheckBox Name="Nudge" Content="主动陪伴 · 问候、休息提醒、次日关心" Margin="0,15,0,8"/>
     <CheckBox Name="AutoAI" Content="允许在线模式主动调用 API（可能计费）"/>
     <TextBlock Text="8–23 时，每天最多 3 次，间隔至少 60 分钟。不自动截图。" Foreground="#516588" Margin="0,5,0,10" LineHeight="19"/>
+    </StackPanel>
+    <StackPanel Name="PageExtras">
     <TextBlock Text="桌面陪伴" FontWeight="SemiBold" FontSize="14" Margin="0,10,0,8"/>
     <CheckBox Name="Top" IsChecked="True" Content="总在最前面" Margin="0,3,0,8"/>
     <CheckBox Name="Meals" IsChecked="True" Content="早餐 8 点、午餐 12 点、晚餐 18 点吃饭"/>
     <TextBlock Name="Keys" Foreground="#516588" Margin="0,13,0,12" LineHeight="21"/>
-    <Button Name="Back" Content="回去聊天" Padding="10,9"/>
+    <TextBlock Text="想一起看屏幕？到「在线」点「陪看」。只看你框的区域，关闭聊天即停止。" Margin="0,4,0,4" Foreground="#167360" LineHeight="21"/>
+    </StackPanel>
    </StackPanel>
   </ScrollViewer>
+   </Border>
+  </DockPanel>
  </Grid>
 </Border>

@@ -73,7 +73,7 @@ internal sealed partial class Chat : Window {
         Get<TextBox>("NameInput").PreviewKeyDown+=(s,e)=>{
             if(e.Key==Key.Enter){e.Handled=true;Rename(Get<TextBox>("NameInput").Text.Trim());}
         };
-        DeskControls();CompanionControls();RefreshName();Switch(0);Welcome();
+        DeskControls();CompanionControls();FeatureControls();RefreshName();Switch(0);Welcome();
     }
     void RefreshName(){
         Title=Nick.Current+" · 聊天";
@@ -97,7 +97,7 @@ internal sealed partial class Chat : Window {
         Add("我是"+Nick.Current+"，今天也想黏在你旁边～\n摸摸头、喂口饭，或者让我提醒你喝水吧。",false);
         Add("试试说「10分钟后提醒我休息」。\n双击我可以聊天，拖到屏幕边上我就藏好啦。",false);
     }
-    internal void Fold(){DropPlan();secret.Clear();Hide();}
+    internal void Fold(){EndWatch();ResetFolder();DropPlan();secret.Clear();Hide();}
     internal void Open(bool settings=false){
         CancelPrompt();pet.Silence();pet.Wake();
         if(!IsVisible){pet.Place(this);Show();}
@@ -106,6 +106,7 @@ internal sealed partial class Chat : Window {
     void Settings(bool on){
         Visible("Preferences",on);Visible("Main",!on);
         if(on){
+            EndWatch();Page("Home");
             DropPlan();Get<TextBox>("NameInput").Text=Nick.Current;
             Get<TextBlock>("NameNotice").Text="1–12 个字符，在线和 DSH 对话会使用这个名字。";
             DiaryFields();KeyState();
@@ -223,6 +224,8 @@ internal sealed partial class Chat : Window {
     void Note(string s){MessageBox.Show(this,s,Nick.Current,MessageBoxButton.OK,MessageBoxImage.Information);}
     void Switch(int m){
         if(Busy)return;
+        if(mode!=m){EndWatch();ResetFolder();}
+        Visible("Watch",m==1);Visible("WorkspaceCard",m==2);Visible("Shortcuts",m!=2);
         if(mode!=m){DropPlan();CancelPrompt();DropOffer();memory.Clear();if(m!=1)Attach(null);}
         mode=m;
         Visible("DshLogin",m==2);
@@ -235,7 +238,7 @@ internal sealed partial class Chat : Window {
         Get<TextBlock>("Hint").Text=new[]{"想和"+Nick.Current+"说点什么？","发给 DeepSeek，Shift + Enter 换行","本机指令，或交给 DSH 的只读任务"}[m];
         Get<System.Windows.Shapes.Ellipse>("Lamp").Fill=ColorOf(m==0?"#859ABD":m==1?"#30BFA0":"#EBA445");
         if(m==1&&!Home.Valid(Home.Key()))Add("在线聊天需要 API Key，点右上角齿轮就能设置哦。",false);
-        if(m==2)Add("本机指令由电脑助手处理。其他任务确认后交给 DSH（只读），不附带历史或截图。若只在 DSH 桌面版登录过，请勾选下方「使用 DSH 已保存的凭据」。",false);
+        if(m==2)Add("想让我看文件就先选目录。默认只读，需要改文件时再勾选写入。桌面版已登录？勾选「使用 DSH 已保存的凭据」。",false);
     }
     internal void Add(string text,bool mine){
         var box=new TextBox{Text=text,IsReadOnly=true,IsReadOnlyCaretVisible=false,BorderThickness=new Thickness(0),Background=Brushes.Transparent,
@@ -249,9 +252,10 @@ internal sealed partial class Chat : Window {
         Get<ScrollViewer>("Scroll").ScrollToEnd();
     }
     internal void Reply(string s){Add(s,false);pet.Speak(s);pet.Say(s);}
-    internal void Stop(){CancelPrompt();if(cancel!=null)cancel.Cancel();}
+    internal void Stop(){EndWatch();CancelPrompt();if(cancel!=null)cancel.Cancel();}
     void Clean(){
         if(Busy){Reply("请先停止当前请求再清理哦。");return;}
+        EndWatch();
         DropPlan();CancelPrompt();DropOffer();memory.Clear();feed.Children.Clear();input.Clear();secret.Clear();Attach(null);pet.Silence();
         Dispatcher.BeginInvoke(new Action(()=>{GC.Collect();Reply("桌宠的对话和截图已清空，也请求回收了闲置内存。提醒和密钥都留着哦。");}),System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
@@ -263,6 +267,7 @@ internal sealed partial class Chat : Window {
     }
     internal async void Capture(){
         if(taking||Busy||pet.Quitting||writing)return;
+        EndWatch();
         CancelPrompt();
         DropPlan();taking=true;
         bool was=IsVisible;bool prefs=Get<UIElement>("Preferences").IsVisible;
@@ -309,23 +314,31 @@ internal sealed partial class Chat : Window {
         if(image!=null&&mode!=1){Note("截图仍在本机，请先切到「在线」或移除截图。");return;}
         if(q=="")q="请解释这张截图的重点，并给出下一步建议。";
         pet.Wake();
-        if(image==null&&PlanInput(q))return;
-        if(image==null&&Command(q)){input.Clear();return;}
+        bool fileTask=mode==2&&folder!=null;
+        if(!fileTask&&image==null&&PlanInput(q))return;
+        if(!fileTask&&image==null&&Command(q)){input.Clear();return;}
         if(mode==0){input.Clear();Add(q,true);
             if(System.Text.RegularExpressions.Regex.IsMatch(q,"累|难过|烦|伤心|焦虑|压力"))pet.Act(Pose.Hug,5);
+            else if(System.Text.RegularExpressions.Regex.IsMatch(q,"开心|搞定|成功|好耶"))pet.Act(Pose.Spin,2.5);
+            else if(System.Text.RegularExpressions.Regex.IsMatch(q,"想你|谢谢|回来啦|到家"))pet.Act(Pose.Love,3,1.3,"blush");
             Reply(Brain.Offline(q));return;}
-        Dsh cli=null;string key=null;bool stored=false;
+        Dsh cli=null;string key=null;bool stored=false,writeTask=false;
+        string work=folder;
         if(mode==1){
             key=Home.Key();
-            if(!Home.Valid(key)){Settings(true);secret.Focus();return;}
+            if(!Home.Valid(key)){Settings(true);Page("Connect");secret.Focus();return;}
             if(image!=null&&MessageBox.Show(this,"将所选截图、问题和本轮对话上下文发送至 api.deepseek.com，可能产生费用。已确认没有隐私内容吗？","确认发送截图",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         }else{
             cli=Dsh.Find();
-            if(cli==null){Reply("桌宠未识别 DSH 入口。去设置 → DSH → 选安装目录，或粘贴完整路径并应用。");return;}
+            if(cli==null){Reply("还没找到 DSH。点设置 → 连接，试试「恢复自动识别」，或粘贴主程序完整路径并应用。");return;}
             if(cli.Unavailable!=null){Reply(cli.Unavailable);return;}
             stored=Get<CheckBox>("DshLogin").IsChecked==true;
             string auth=stored?"本次允许 DSH 使用它已保存的凭据（优先于环境变量）。米泡不读取 DSH 的密钥。":"使用 DSH 原有命令行配置。";
-            if(MessageBox.Show(this,auth+"\n只向下方 DSH 提交本次任务。会请求只读权限，但它可能读取文件、联网、留存会话并计费。只运行信任的程序和任务。\n\n"+cli.Label+"\n\n"+q.Substring(0,Math.Min(160,q.Length)),"确认调用本机 DSH",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            writeTask=Get<CheckBox>("AllowWrite").IsChecked==true&&fileTask;
+            Get<CheckBox>("AllowWrite").IsChecked=false;
+            if(writeTask&&q.Length>500){Note("写入任务请拆成 500 字内的步骤，方便逐项确认。");return;}
+            string rights=writeTask?"申请 workspace-write，可修改文件、执行命令。不是系统沙箱，请只选已备份的可信工作区。":"申请只读，不启用写入。";
+            if(MessageBox.Show(this,auth+"\n"+rights+"\n工作目录："+(work??Home.FileAt("Tasks"))+"\n可能读取项目配置、联网、留存会话并计费。只运行信任的程序和任务。\n\n"+cli.Label+"\n\n"+q.Substring(0,Math.Min(500,q.Length))+(q.Length>500?"…":""),writeTask?"确认本次读写任务":"确认只读任务",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         }
         cancel=new CancellationTokenSource();
         var token=cancel.Token;
@@ -333,7 +346,7 @@ internal sealed partial class Chat : Window {
         bool answered=false;
         send.Content="停止";pet.Say("咕噜，正在想啦…");
         try{
-            string result=cli==null?await Brain.Ask(key,Brain.Payload(memory,q,pic),token,pic==null):await cli.Run(q,token,stored);
+            string result=cli==null?await Brain.Ask(key,Brain.Payload(memory,q,pic),token,pic==null):await cli.Run(q,token,stored,work,writeTask);
             token.ThrowIfCancellationRequested();
             if(cli==null){
                 var r=Reaction.ForChat(result,q);
@@ -347,14 +360,15 @@ internal sealed partial class Chat : Window {
                 if(memory.Count>=6)memory.RemoveAt(0);
                 memory.Add(new Round{Q=(pic==null?"":"[上轮截图已移除] ")+q,A=r.Reply,History=r.History()});
                 answered=true;Respond(r,true);
-            }else{answered=true;pet.Wake();Reply(result);}
+            }else{answered=true;pet.Wake();Reply((writeTask?"DSH 读写报告 · 请核对文件\n":"")+result);}
         }catch(OperationCanceledException){Reply(token.IsCancellationRequested?"已停止等待。":"请求超时啦，稍后再试吧。");}
         catch(ApplicationException e){Reply(e.Message);}
         catch(System.Net.Http.HttpRequestException){Reply("连接 DeepSeek 失败，请检查网络后重试。");}
         catch(Exception){Reply(cli==null?"处理在线回答时遇到问题，请稍后再试。":"未能完成 DSH 任务，请检查本机配置。");}
         finally{
             cancel.Dispose();cancel=null;send.Content="发送  ↑";
-            if(!answered&&!pet.Quitting&&input.Text.Length==0){input.Text=q;if(pic!=null)Attach(pic);}
+            if(!answered&&writeTask&&!pet.Quitting)Reply("任务可能已部分写入，先看一下目录再决定是否重试。我没有自动重发。");
+            if(!answered&&!writeTask&&!pet.Quitting&&input.Text.Length==0){input.Text=q;if(pic!=null)Attach(pic);}
         }
     }
 }
