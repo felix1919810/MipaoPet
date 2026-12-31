@@ -6,6 +6,10 @@
 
 ![害羞、抱抱和转圈](docs/moods.png)
 
+## v1.7.1 更新修复
+
+修复米泡运行中更新后误读旧版本、撤销安装的问题。v1.6.0 / v1.7.0 若提示「安装阶段：文件格式、长度或跳转地址不符合要求」，请从托盘退出，直接运行新版 Mipao-Setup.exe 覆盖安装一次。不要先卸载，原有昵称、密钥和陪伴记录会保留。旧版「导入 ZIP」使用相同的安装逻辑，遇到此问题请改用安装程序。
+
 ## v1.7.0 动作和说话气泡
 
 在「设置 → 陪伴」可开关说话气泡并试播。和她贴贴、抱抱、喂饭时，气泡里的台词会跟着动作变。左击气泡聊天，右击收起。在线文字回复预览默认关闭，不在气泡中展示截图分析或 DSH 报告。
@@ -63,9 +67,9 @@ DSH 是独立可选入口。设置 → 连接 → DSH → **选文件**，可指
 
 ## 维护者发布
 
-1. 修改 src/Main.cs 中 AssemblyVersion（例 1.7.0.0），同步说明，提交并推送 main。
+1. 修改 src/Main.cs 中 AssemblyVersion（例 1.7.1.0），同步说明，提交并推送 main。
 2. 在初次签名的 Windows 用户和机器上，依次运行 `powershell.exe -NoProfile -File build.ps1` 和 `powershell.exe -NoProfile -File tools\Sign.ps1`。不要再次初始化密钥。
-3. 打开 [新建 Release](https://github.com/felix1919810/MipaoPet/releases/new)，使用匹配的标签 v1.7.0，上传同一次构建的 Mipao-Setup.exe、Mipao-Setup.exe.sig、Mipao-update.txt、Mipao-zip.txt 和 Mipao-Windows.zip，设为最新正式版。不要复用旧标签或覆盖既有资产。
+3. 打开 [新建 Release](https://github.com/felix1919810/MipaoPet/releases/new)，使用匹配的标签 v1.7.1，上传同一次构建的 Mipao-Setup.exe、Mipao-Setup.exe.sig、Mipao-update.txt、Mipao-zip.txt 和 Mipao-Windows.zip，设为最新正式版。不要复用旧标签或覆盖既有资产。
 4. 发布后执行安装程序的 --probe-release 检查，退出码 0 表示客户端读取到了匹配版本并验证了公开安装包签名。再分别使用 `--probe-release mirror1`、`--probe-release mirror2` 和 `--probe-release auto` 检查线路。用 `--probe-zip direct` 或 `--probe-zip mirror1`、`--probe-zip mirror2` 单独检查 ZIP。上述命令均不安装。
 5. 可用 `powershell.exe -NoProfile -File tools\Test-Upgrade.ps1 -Previous 旧版安装包路径` 检查拒绝篡改和替换旧文件。签名后运行 `powershell.exe -NoProfile -File tools\Test-UpdateNetwork.ps1` 模拟 HTTP 403、HTML、超时和篡改。
 

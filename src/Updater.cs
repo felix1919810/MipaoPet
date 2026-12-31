@@ -202,11 +202,18 @@ internal static class Updater {
             if(!rsa.VerifyData(msg,"SHA256",sig))throw new CryptographicException("发布签名不一致");
         }
     }
+    // FileVersionInfo can return the running image's version after a rename.
+    // Inspect the manifest on disk without loading the assembly for execution.
+    static Version DiskVersion(string file){
+        try{return AssemblyName.GetAssemblyName(file).Version;}
+        catch(BadImageFormatException){throw new ApplicationException("无法读取磁盘上的米泡版本。请退出后运行官方安装包覆盖安装。");}
+    }
     internal static void CheckFile(string file,string tag,byte[] signature){
         if((File.GetAttributes(file)&(FileAttributes.Directory|FileAttributes.ReparsePoint))!=0)throw new IOException();
         using(var locked=File.Open(file,FileMode.Open,FileAccess.Read,FileShare.Read)){
             Verify(locked,tag,signature);
-            if(new Version(FileVersionInfo.GetVersionInfo(file).FileVersion)!=Tag(tag))throw new InvalidDataException();
+            var disk=DiskVersion(file);
+            if(disk!=Tag(tag))throw new ApplicationException("安装包版本 "+disk+" 与签名版本 "+tag+" 不一致，已停止更新。");
         }
     }
     internal sealed class Candidate {
@@ -364,7 +371,7 @@ internal static class Updater {
         string current=Home.FileAt("Mipao.exe");
         if(!String.Equals(Assembly.GetExecutingAssembly().Location,current,StringComparison.OrdinalIgnoreCase))
             return "当前不是已安装的桌宠，请运行安装包后从桌面快捷方式打开。";
-        if(File.Exists(current)&&new Version(FileVersionInfo.GetVersionInfo(current).FileVersion)>Current)
+        if(File.Exists(current)&&DiskVersion(current)>Current)
             return "磁盘上已有新版，请从托盘退出米泡再重新打开。";
         return null;
     }
@@ -388,7 +395,7 @@ internal static class Updater {
     internal static void Swap(string staged,string current,string tag,byte[] sig){
         var previous=Path.Combine(Path.GetDirectoryName(current),"Mipao.previous");
         if((File.GetAttributes(current)&FileAttributes.ReparsePoint)!=0)throw new IOException();
-        if(Tag(tag)<=new Version(FileVersionInfo.GetVersionInfo(current).FileVersion))throw new InvalidDataException();
+        if(Tag(tag)<=DiskVersion(current))throw new ApplicationException("磁盘上已有相同或更新的版本。请从托盘退出米泡再打开。");
         CheckFile(staged,tag,sig);
         if(File.Exists(previous))File.Delete(previous);
         File.Move(current,previous);
@@ -451,7 +458,8 @@ internal sealed partial class Chat {
             installing=true;Updater.Install(item);
             label.Text=item.Tag+" 已安装。请从托盘退出再打开。";
         }catch(CryptographicException){label.Text="签名不符，未使用此包。请从官方重新下载。";}
-        catch(InvalidDataException){label.Text="请选 v1.6.0 或更高版本的原始 ZIP，不能使用旧包或源码 ZIP。";}
+        catch(ApplicationException e){label.Text=e.Message;}
+        catch(InvalidDataException){label.Text=installing?"安装包内容无效，请重新下载官方安装包。":"请选 v1.6.0 或更高版本的原始 ZIP，不能使用旧包或源码 ZIP。";}
         catch(Exception e){label.Text=(installing?"安装失败：":"导入失败：")+Updater.Reason(e);}
         finally{writing=false;}
     }
@@ -484,7 +492,7 @@ internal sealed partial class Chat {
             label.Text="下载及验签通过，正在安装…";
             Updater.Install(item);
             done=true;label.Text=via+" · "+item.Tag+" 已安装。托盘退出再打开生效。";
-        }catch(ApplicationException e){label.Text=e.Message+"\n也可在另一台设备下载官方 ZIP，传到此电脑后点击「导入 ZIP」。";}
+        }catch(ApplicationException e){label.Text=e.Message+(installing?"":"\n也可在另一台设备下载官方 ZIP，传到此电脑后点击「导入 ZIP」。");}
         catch(CryptographicException e){label.Text=(installing?"安装文件签名不匹配":e.Message)+"。已停止更新，请勿运行可疑文件。";}
         catch(Exception e){label.Text=(installing?"安装阶段：":"检查阶段：")+Updater.Reason(e)+(installing?"。请退出米泡后手动覆盖安装。":"");}
         finally{

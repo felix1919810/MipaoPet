@@ -9,7 +9,7 @@ using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 using System.Reflection;
 [assembly:AssemblyTitle("米泡 · 鲸鱼娘")]
-[assembly:AssemblyVersion("1.7.0.0")]
+[assembly:AssemblyVersion("1.7.1.0")]
 namespace Mipao {
 internal static class Program {
     const string Single=@"Local\MipaoPet_Run_v1",StopEvent=@"Local\MipaoPet_Exit_v1";

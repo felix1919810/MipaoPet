@@ -78,3 +78,19 @@ Copy-Item -LiteralPath $current -Destination $stage -Force
 $replace.Invoke($stage,$prior,$tag,$sig)
 if((Get-FileHash $backup).Hash -ne $orig -or (Get-FileHash $prior).Hash -ne (Get-FileHash $current).Hash){throw 'Wrong upgrade contents'}
 Write-Host 'PASS: bad signature and changed bytes rejected; older file upgraded; previous version preserved.'
+
+# A passive file swap cannot reproduce version caching for the process image.
+$live=Join-Path $work 'running'
+New-Item -ItemType Directory -Path $live | Out-Null
+$runner=Join-Path $live 'Mipao.exe'
+$log=Join-Path $live 'result.txt'
+$next=Join-Path $live 'next.tmp'
+$saved=Join-Path $live 'Mipao.previous'
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe "/out:$runner" (Join-Path $PSScriptRoot 'RunningSwap.cs')
+if($LASTEXITCODE){throw 'Running swap probe did not compile'}
+$before=(Get-FileHash $runner).Hash
+Copy-Item -LiteralPath $current -Destination $next
+$p=Start-Process -FilePath $runner -ArgumentList ('"'+$current+'"') -WorkingDirectory $live -WindowStyle Hidden -PassThru -Wait -RedirectStandardOutput $log
+Get-Content -LiteralPath $log
+if($p.ExitCode -ne 0 -or (Test-Path $next) -or (Get-FileHash $saved).Hash -ne $before -or (Get-FileHash $runner).Hash -ne (Get-FileHash $current).Hash){throw 'Running self-upgrade failed'}
+Write-Host 'PASS: running EXE replaced with verified installer, backup is byte-identical.'
