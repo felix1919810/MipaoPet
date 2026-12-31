@@ -17,6 +17,7 @@ internal class Diary {
     public string Friend="",Notes="",Mood="calm",Day="",LastCall="",Next="",Follow="";
     public int Calls,UpdateRoute;
     public bool Nudge=true,Cloud=false,Top=true,Meals=true;
+    public bool Balloons=true,CloudBubble=false;
     public double Side=218;
     internal static Diary Current=new Diary();
     static string PathName;
@@ -177,7 +178,15 @@ internal sealed partial class Chat {
         Get<CheckBox>("Nudge").IsChecked=Life.Nudge;Get<CheckBox>("AutoAI").IsChecked=Life.Cloud;
         Get<CheckBox>("Top").IsChecked=Life.Top;Get<CheckBox>("Meals").IsChecked=Life.Meals;
         Topmost=pet.Topmost=Life.Top;
-        foreach(var id in new[]{"Top","Meals","Nudge","AutoAI"})Get<CheckBox>(id).Click+=delegate{
+        var balloons=Get<CheckBox>("Balloons");
+        var online=Get<CheckBox>("CloudBubble");
+        balloons.IsChecked=online.IsEnabled=Get<Button>("TrySpeech").IsEnabled=Life.Balloons;
+        online.IsChecked=Life.CloudBubble;
+        Click("TrySpeech",()=>{pet.Act(Pose.Love,3);pet.Say("听得见吗？小鲸鱼在这里！",true);});
+        foreach(var id in new[]{"Top","Meals","Nudge","AutoAI","Balloons","CloudBubble"})Get<CheckBox>(id).Click+=delegate{
+            Life.Balloons=online.IsEnabled=Get<Button>("TrySpeech").IsEnabled=balloons.IsChecked==true;
+            Life.CloudBubble=online.IsChecked==true;
+            pet.Silence();
             Life.Nudge=Get<CheckBox>("Nudge").IsChecked==true;Life.Cloud=Get<CheckBox>("AutoAI").IsChecked==true;
             Life.Top=Get<CheckBox>("Top").IsChecked==true;Life.Meals=Meals;
             if(!Life.Cloud||!Life.Nudge)CancelPrompt();
@@ -208,7 +217,8 @@ internal sealed partial class Chat {
             Clean();DiaryFields();
         });
         UpdateChoices();
-        Get<TextBlock>("BuildLabel").Text="当前 v"+Updater.Current.ToString(3)+"  ·  GitHub 正式版";
+        Get<TextBlock>("BuildLabel").Text="当前 v"+Updater.Current.ToString(3)+
+            (String.Equals(System.Reflection.Assembly.GetExecutingAssembly().Location,Home.FileAt("Mipao.exe"),StringComparison.OrdinalIgnoreCase)?" · 已安装":" · 本地预览");
     }
     void DiaryFields(){
         Get<TextBox>("Friend").Text=Life.Friend;Get<TextBox>("Notes").Text=Life.Notes;
@@ -221,9 +231,15 @@ internal sealed partial class Chat {
         pending=note;Get<TextBlock>("ProposedText").Text=note;
         Visible("Proposal",true);
     }
-    void Respond(Reaction r,bool suggest){
+    void Respond(Reaction r,bool suggest,bool screenshot=false){
         pet.Act(r.Action,r.Seconds,r.Tail,r.Face);
-        Life.Mood=r.Mood;Life.Save();Reply(r.Reply);
+        Life.Mood=r.Mood;Life.Save();Add(r.Reply,false);
+        if(Life.CloudBubble&&!screenshot)pet.Say(r.Reply);
+        else{
+            pet.Silence();
+            if(!IsVisible)pet.Say("有话想跟你说，点我看看吧。");
+            pet.Speak(r.Reply);
+        }
         if(suggest&&!pet.Quitting&&pending=="")Offer(r.Note);
     }
     void DoneFollow(){Life.Next=Life.Follow="";Life.Save();}
@@ -240,7 +256,7 @@ internal sealed partial class Chat {
         bool followUp=false;
         if(now.Hour>=23||now.Hour<5){
             var night=now.AddHours(-5).Date;
-            if(night!=bedtime&&seconds>120){bedtime=night;pet.Act(Pose.Sleep,14);Reply("小枕头已经准备好啦，早点睡吧。");}
+            if(night!=bedtime&&seconds>120){bedtime=night;pet.Act(Pose.Sleep,14);Scene("小枕头已经准备好啦，早点睡吧。");}
             return;
         }
         if(now.Hour<8)return;
@@ -252,16 +268,16 @@ internal sealed partial class Chat {
             nextRest=seconds+3000;cue="歇一小会儿吧，看看远处，活动一下肩膀。";
         }
         bool online=mode==1&&Life.Allowed(now)&&seconds>=nextPrompt&&Home.Valid(Home.Key());
-        if(!online){if(cue!=null){pet.Act(Pose.Hug,4);Reply(cue);if(followUp)DoneFollow();}return;}
+        if(!online){if(cue!=null){pet.Act(Pose.Hug,4);Scene(cue);if(followUp)DoneFollow();}return;}
         nextPrompt=seconds+3600;Life.Charge(now);
-        if(!Life.Save()){if(cue!=null){Reply(cue);if(followUp)DoneFollow();}return;}
+        if(!Life.Save()){if(cue!=null){Scene(cue);if(followUp)DoneFollow();}return;}
         var source=prompt=new CancellationTokenSource();
         try{
             string text=await Brain.Ask(Home.Key(),Brain.Payload(new Round[0],"主动陪伴：根据本地时间和已确认的偏好，说一句简短不打扰的关心，不猜测屏幕内容。"+cue,null),source.Token);
             if(!source.IsCancellationRequested&&!pet.Quitting&&!IsVisible&&!Busy&&mode==1&&Life.Cloud&&Life.Nudge){
                 Respond(Reaction.Read(text),false);if(followUp)DoneFollow();
             }
-        }catch{if(!source.IsCancellationRequested&&cue!=null&&!pet.Quitting){Reply(cue);if(followUp)DoneFollow();}}
+        }catch{if(!source.IsCancellationRequested&&cue!=null&&!pet.Quitting){Scene(cue);if(followUp)DoneFollow();}}
         finally{prompt=null;source.Dispose();}
     }
 }

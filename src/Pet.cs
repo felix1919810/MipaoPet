@@ -19,7 +19,9 @@ internal sealed class Pet : Window {
     readonly DispatcherTimer tick=new DispatcherTimer();
     readonly Whale girl=new Whale();
     readonly Window bubble=new Window();
-    readonly TextBlock caption=new TextBlock();
+    readonly SpeechCard caption=new SpeechCard();
+    bool waking;
+    double secondLine;
     readonly List<KeyValuePair<DateTime,string>> timers=new List<KeyValuePair<DateTime,string>>();
     readonly Forms.NotifyIcon tray=new Forms.NotifyIcon();
     internal readonly Chat Chat;
@@ -48,18 +50,15 @@ internal sealed class Pet : Window {
         var area=SystemParameters.WorkArea;Left=area.Right-Width-44;Top=area.Bottom-Height-22;
         Chat=new Chat(this);
         bubble.WindowStyle=WindowStyle.None;bubble.AllowsTransparency=true;bubble.Background=Brushes.Transparent;
-        bubble.ResizeMode=ResizeMode.NoResize;bubble.SizeToContent=SizeToContent.WidthAndHeight;bubble.ShowInTaskbar=false;
+        bubble.ResizeMode=ResizeMode.NoResize;bubble.ShowInTaskbar=false;
         bubble.ShowActivated=false;bubble.Topmost=true;bubble.WindowStartupLocation=WindowStartupLocation.Manual;
-        caption.FontFamily=new FontFamily("Microsoft YaHei UI");caption.FontSize=14;caption.TextWrapping=TextWrapping.Wrap;caption.LineHeight=22;
-        caption.MaxWidth=236;caption.MaxHeight=92;caption.TextTrimming=TextTrimming.CharacterEllipsis;
-        caption.Foreground=new SolidColorBrush(Color.FromRgb(37,57,99));
-        bubble.Content=new Border{Child=caption,Background=Brushes.White,BorderThickness=new Thickness(1.5),BorderBrush=Brushes.LightSteelBlue,
-            Padding=new Thickness(15,9,15,9),CornerRadius=new CornerRadius(17,17,17,5),Margin=new Thickness(7),
-            Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=10,ShadowDepth=2,Opacity=.16}};
+        bubble.Content=caption;caption.Cursor=Cursors.Hand;
+        bubble.MouseRightButtonDown+=delegate{Silence();};
+        Chat.LocationChanged+=delegate{if(bubble.IsVisible&&!Quitting)PositionSpeech();};
         bubble.MouseLeftButtonDown+=delegate{Silence();Chat.Open();};
         MouseLeftButtonDown+=Down;MouseMove+=Move;MouseLeftButtonUp+=Up;
         LostMouseCapture+=delegate{if(held){held=drag=false;Snap();}};
-        MouseRightButtonUp+=delegate{Wake();Menu().IsOpen=true;};
+        MouseRightButtonUp+=delegate{Silence();Wake();Menu().IsOpen=true;};
         SourceInitialized+=delegate{
             handle=new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(handle).AddHook(Message);
@@ -111,14 +110,22 @@ internal sealed class Pet : Window {
         Top=bottom-size;
         Silence();Snap();
     }
-    void Reset(){edge=0;girl.Undock();Left=SystemParameters.WorkArea.Right-Width-28;Top=SystemParameters.WorkArea.Bottom-Height-12;Wake();Show();}
+    void Reset(){Silence();edge=0;girl.Undock();Left=SystemParameters.WorkArea.Right-Width-28;Top=SystemParameters.WorkArea.Bottom-Height-12;Wake();Show();}
     ContextMenu Menu(){
-        var m=new ContextMenu{PlacementTarget=this,Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint,FontFamily=new FontFamily("Microsoft YaHei UI")};
-        Action<string,Action> item=(s,a)=>{var it=new MenuItem{Header=s,Padding=new Thickness(9,5,12,5)};it.Click+=delegate{a();};m.Items.Add(it);};
-        item("聊聊天      Ctrl+Alt+M",()=>Chat.Open());
-        item("选区截图   Ctrl+Alt+S",Chat.Capture);
-        item("喂一碗白饭",()=>{Act(Pose.Lunch,12);Say("一口米饭，一口幸福！");});
-        item("哄她睡觉",Sleep);
+        var m=new ContextMenu{PlacementTarget=this,Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint,FontFamily=new FontFamily("Microsoft YaHei UI"),
+            FontSize=13,Background=Brushes.White,BorderBrush=Brushes.LightSteelBlue,Padding=new Thickness(4)};
+        Action<string,Action> item=(s,a)=>{
+            var it=new MenuItem{Header=s,Foreground=new SolidColorBrush(Color.FromRgb(34,58,108)),Padding=new Thickness(9,6,12,6)};
+            it.Click+=delegate{a();};m.Items.Add(it);
+        };
+        item("聊聊天",()=>Chat.Open());((MenuItem)m.Items[0]).InputGestureText="Ctrl+Alt+M";
+        item("选区截图",Chat.Capture);((MenuItem)m.Items[1]).InputGestureText="Ctrl+Alt+S";
+        m.Items.Add(new Separator());
+        item("喂一碗白饭",()=>Perform(Pose.Lunch,12));
+        item("抱一下",()=>Perform(Pose.Hug,4));
+        item("哄她睡觉",()=>{Sleep();Say("给我留一小块枕头就好……");});
+        item("动作放映室",()=>new Studio(Nick.Current).Show());
+        m.Items.Add(new Separator());
         item("切换大小 · 小 / 中 / 大",ResizePet);
         item("叫回桌面",Reset);
         item("设置",()=>Chat.Open(true));
@@ -139,6 +146,7 @@ internal sealed class Pet : Window {
         return left<=area.Left+14?-1:left+width>=area.Right-14?1:0;
     }
     void Down(object s,MouseButtonEventArgs e){
+        waking=girl.Mode==Pose.Sleep||sleep;
         Wake();
         if(e.ClickCount>=2){Silence();Chat.Open();return;}
         held=true;start=CursorPoint();origin=new Point(Left,Top);CaptureMouse();
@@ -153,12 +161,17 @@ internal sealed class Pet : Window {
         if(!held)return;
         held=false;ReleaseMouseCapture();
         if(drag){drag=false;Snap();return;}
+        if(waking){
+            Act(Pose.Float,2.2,1.1,"wink");
+            Say("唔……是你呀。再靠一会儿嘛。");return;
+        }
         var pt=e.GetPosition(girl);
         int touched=Region(pt.X/Width,pt.Y/Height,edge>0);
         streak=zone==touched&&Now-lastTouch<3?streak+1:1;
         lastTouch=Now;zone=touched;girl.Touch(zone,Now);
         string[] words;
         if(edge!=0){
+            girl.PeekTap(Now);
             Act(Pose.Hide,2,1.2,"wink");
             words=new[]{"嘘，我只露了半张脸也能被你发现呀。","这边有点挤，拉我出来嘛。"};
         }else if(zone==0){
@@ -171,7 +184,7 @@ internal sealed class Pet : Window {
         }else{
             Act(Pose.Hug,2.6,1.1,"smile");words=new[]{"来，抱一小会儿。","今天的抱抱还没领完呢！"};
         }
-        var greeting=words[hugs++%words.Length];Speak(greeting);Say(greeting);
+        Say(words[hugs++%words.Length]);
     }
     void Snap(){
         var r=Work();edge=Side(Left,Width,r);Top=Bound(Top,r.Top,r.Bottom-Height);
@@ -181,22 +194,44 @@ internal sealed class Pet : Window {
     }
     internal void Place(Window w){
         var r=Work();
-        if(w==Chat){w.Height=Math.Min(564,r.Height);w.Width=Math.Min(398,r.Width);}
-        double wide=w==Chat?w.Width:w.ActualWidth,high=w==Chat?w.Height:w.ActualHeight;
-        double x=Left+Width*.47-wide*.5,y=Top-high+18;
-        if(w==Chat){x=Left-wide+23>=r.Left?Left-wide+23:Left+Width-23;y=Top+Height-high;}
-        else if(y<r.Top)y=Top+Height-12;
-        w.Left=Bound(x,r.Left,r.Right-wide);w.Top=Bound(y,r.Top,r.Bottom-high);
+        w.Height=Math.Min(564,r.Height);w.Width=Math.Min(398,r.Width);
+        bool left=Left-w.Width+23>=r.Left;
+        double x=left?Math.Min(Left+23,r.Right-178)-w.Width:Math.Max(Left+Width-23,r.Left+178);
+        w.Left=Bound(x,r.Left,r.Right-w.Width);w.Top=Bound(Top+Height-w.Height,r.Top,r.Bottom-w.Height);
+    }
+    bool PositionSpeech(){
+        Rect screen=Work(),box=Rect.Empty;
+        Rect pet=Rect.Intersect(screen,new Rect(Left,Top,Width,Height));
+        if(pet.IsEmpty){Silence();return false;}
+        Rect panel=Chat.IsVisible?new Rect(Chat.Left,Chat.Top,Chat.ActualWidth,Chat.ActualHeight):Rect.Empty;
+        foreach(double width in new[]{276.0,218,174,144}){
+            caption.Measure(new Size(width,Double.PositiveInfinity));
+            box=SpeechCard.Locate(screen,pet,panel,new Size(Math.Min(width,Math.Ceiling(caption.DesiredSize.Width)+2),Math.Ceiling(caption.DesiredSize.Height)+1));
+            if(!box.IsEmpty)break;
+        }
+        if(box.IsEmpty){Silence();return false;}
+        bubble.Width=box.Width;bubble.Height=box.Height;bubble.Left=box.X;bubble.Top=box.Y;
+        caption.Aim(box.Y<pet.Top,(pet.Left+pet.Width/2-box.X)/box.Width);
+        return true;
     }
     internal void Say(string s,bool force=false){
-        if(!IsVisible||Quitting||(!force&&Chat.IsVisible))return;
-        caption.Text=s.Length>66?s.Substring(0,65)+"…":s;
-        quiet=Now+(s.Length>30?12:5);
-        bubble.Topmost=Topmost;bubble.Left=Left;bubble.Top=Top;
+        if(!IsVisible||Quitting||drag||String.IsNullOrWhiteSpace(s))return;
+        secondLine=0;
+        if(!sleep)Speak(s);
+        if(!Diary.Current.Balloons||Chat.Capturing||(!force&&Chat.InPreferences))return;
+        caption.Set(Nick.Current,s,Now<until?action:girl.Mode);
+        if(!PositionSpeech())return;
+        quiet=Now+Math.Max(3.4,Math.Min(10,1.8+s.Length*.19));
+        bubble.Topmost=Topmost;
         if(!bubble.IsVisible)bubble.Show();
-        bubble.UpdateLayout();Place(bubble);
+        if(SystemParameters.ClientAreaAnimation){
+            var lift=new TranslateTransform();caption.RenderTransform=lift;
+            lift.BeginAnimation(TranslateTransform.YProperty,new System.Windows.Media.Animation.DoubleAnimation(
+                bubble.Top<Top?5:-5,0,TimeSpan.FromMilliseconds(180)){DecelerationRatio=1});
+            caption.BeginAnimation(OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.15,1,TimeSpan.FromMilliseconds(170)));
+        }
     }
-    internal void Silence(){bubble.Hide();caption.Text="";}
+    internal void Silence(){secondLine=0;if(bubble.IsVisible)bubble.Hide();caption.Set("","",Pose.Float);quiet=0;}
     string speech="";
     double saidAt;
     internal void Speak(string line){
@@ -212,8 +247,13 @@ internal sealed class Pet : Window {
         }
         return -1;
     }
-    internal void Wake(){sleep=false;last=Now;until=0;girl.Tail=1;girl.Expression="normal";speech="";}
+    internal void Wake(){secondLine=0;sleep=false;last=Now;until=0;girl.Tail=1;girl.Expression="normal";speech="";}
     internal void Sleep(){Wake();sleep=true;}
+    internal void Perform(Pose pose,double duration){
+        Act(pose,duration);
+        Say(SpeechCard.Cue(pose,0));
+        if(bubble.IsVisible)secondLine=actionStart+SpeechCard.Beat(pose);
+    }
     internal void Act(Pose pose,double duration,double speed=1,string face="normal"){Wake();girl.Expression=face;action=pose;actionStart=Now;until=Now+duration;girl.Tail=speed;}
     internal static Pose Dance(double elapsed){
         if(elapsed<.35||elapsed>=1.59)return Pose.Spin;
@@ -230,6 +270,10 @@ internal sealed class Pet : Window {
         if(!IsVisible||Quitting)return;
         double now=Now;
         if(now>=quiet&&bubble.IsVisible)Silence();
+        if(secondLine>0&&now>=secondLine){
+            secondLine=0;
+            if(now<until&&bubble.IsVisible&&!Chat.Busy)Say(SpeechCard.Cue(action,now-actionStart));
+        }
         
         if(now-previous>.65){
             previous=now;
@@ -245,6 +289,8 @@ internal sealed class Pet : Window {
         }
         var state=Brain.State(drag,Chat.Busy,edge!=0,action,now<until,sleep||now-last>180);
         if(state==Pose.Spin)state=Dance(now-actionStart);
+        if(state==Pose.Sleep&&girl.Mode!=Pose.Sleep&&!sleep&&!bubble.IsVisible&&!Chat.IsVisible&&Diary.Current.Nudge)
+            Say("我眯一小会儿……摸摸头就醒。");
         if(now>=until){girl.Tail=1;girl.Expression="normal";}
         girl.Mouth=Chat.Busy?-1:MouthAt(speech,now-saidAt);
         var interval=TimeSpan.FromMilliseconds(state==Pose.Sleep?95:40);
@@ -253,7 +299,7 @@ internal sealed class Pet : Window {
             var mouse=CursorPoint();
             girl.Look((mouse.X-Left-Width*.5)/285,(mouse.Y-Top-Height*.41)/236,now-girl.Time);
         }else girl.Look(0,0,now-girl.Time);
-        girl.Mode=state;girl.Time=now;girl.InvalidateVisual();
+        girl.Advance(state,now,actionStart,until,Left);
     }
 }
 }

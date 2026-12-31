@@ -66,6 +66,59 @@ internal static class Checks {
             if(actions[i]!=Pose.Sleep)Expect(Delta(a,b,205,420,95,33,0)==0,"foot anchor "+actions[i]);
         }
     }
+    static void TimelineTests(){
+        var screen=new Rect(-1600,-100,1600,900);
+        var actor=new Rect(-150,0,150,218);
+        var size=new Size(218,82);
+        var right=SpeechCard.Locate(screen,actor,Rect.Empty,size);
+        Expect(right.Right==0&&right.Bottom==0&&screen.Contains(right),"bubble right edge");
+        actor.X=-1600;actor.Y=-100;
+        var below=SpeechCard.Locate(screen,actor,Rect.Empty,size);
+        Expect(below.Y==actor.Bottom&&below.Left==screen.Left,"bubble under top-left pet");
+        actor.X=-1030;actor.Y=238;
+        var panel=new Rect(-1400,0,398,564);
+        var shift=SpeechCard.Locate(screen,actor,panel,size);
+        Expect(shift.X>panel.Right&&shift.Bottom==actor.Y&&screen.Contains(shift),"avoid chat");
+        Expect(SpeechCard.Locate(screen,actor,screen,size).IsEmpty,"suppress obstructed bubble");
+        string prefix=new string('鲸',46)+"🐳";
+        Expect(SpeechCard.Shorten(prefix+"你好")==prefix+"…"&&SpeechCard.Shorten(" 你好\n呀 ")=="你好 呀","safe bubble ellipsis");
+        var defaults=new JavaScriptSerializer().Deserialize<Diary>("{\"Meals\":true}");
+        Expect(defaults.Balloons&&!defaults.CloudBubble,"old config keeps online previews private");
+        var player=new Reels.Player();
+        var seen=new HashSet<string>();
+        using(var digest=SHA256.Create()){
+            foreach(var mode in new[]{Pose.Lunch,Pose.Hug,Pose.Hide}){
+                var buffer=new byte[512*512*4];
+                for(int i=0;i<12;i++){
+                    var pixels=player.Get(mode,i);
+                    Expect(pixels!=null&&pixels.Length==512*512,"decoded cell "+mode+" "+i);
+                    Buffer.BlockCopy(pixels,0,buffer,0,buffer.Length);
+                    int solid=0;
+                    for(int k=0;k<pixels.Length;k++)if(pixels[k]>>24>160)solid++;
+                    Expect(solid>17000&&solid<221000,"alpha coverage "+mode+" "+i);
+                    Expect(seen.Add(Convert.ToBase64String(digest.ComputeHash(buffer))),"duplicate cell");
+                }
+            }
+        }
+        Expect(seen.Count==36&&player.Get(Pose.Float,-1)==null,"all drawings and old rig");
+        var wave=new Whale();
+        wave.Advance(Pose.Hug,52.11,52,55,0);Expect(wave.Cel==1,"relative launch");
+        wave.Advance(Pose.Hug,52.7,52,55,0);Expect(wave.Cel==5,"open arms");
+        wave.Advance(Pose.Hug,54.97,52,55,0);Expect(wave.Cel==0,"hands down");
+        wave.Advance(Pose.Love,55.9,55,58,0);Expect(wave.Cel==9,"heart");
+        wave.Advance(Pose.Lift,55.95,55,58,30);Expect(wave.Cel==-1,"interrupt on drag");
+        wave.Advance(Pose.Hide,56,55,58,45);Expect(wave.Cel==0,"dock entry");
+        wave.Advance(Pose.Hide,56.8,55,58,45);Expect(wave.Cel==5,"peek");
+        wave.PeekTap(57);wave.Advance(Pose.Hide,57.7,57,59,45);Expect(wave.Cel==11,"duck on tap");
+        wave.Advance(Pose.Float,58,57,59,45);Expect(wave.Cel==-1,"detach");
+        foreach(int length in new[]{2,12,20}){
+            int start=Reels.Index(Pose.Lunch,0,length,100);
+            int end=Reels.Index(Pose.Lunch,length-.025,.025,100);
+            Expect(start==0&&end==11,"complete meal "+length);
+        }
+        var studio=new Studio();
+        try{for(int j=0;j<5;j++)studio.Choose(j);}finally{studio.Close();}
+    }
     static void DesktopTests(){
         Expect(DeskPlan.Parse("关闭微信").Kind=="close_wechat"&&DeskPlan.Parse("麻烦你把微信给我关一下").Kind=="close_wechat","wechat");
         Expect(DeskPlan.Parse("帮我把音量调到30%").Percent==30&&DeskPlan.Parse("把音量设为0％").Percent==0,"explicit volume");
@@ -305,7 +358,7 @@ internal static class Checks {
     }
     internal static int Run(){
         Task.Run((Func<Task>)Dialog).GetAwaiter().GetResult();
-        DesktopTests();Motion();
+        DesktopTests();Motion();TimelineTests();
         var reaction=Reaction.Read("{\"reply\":\"来抱抱\",\"emotion\":\"warm\",\"action\":\"hug\",\"duration\":100,\"tail_speed\":3}");
         Expect(reaction.Action==Pose.Hug&&reaction.Seconds==12&&reaction.Tail==1.8,"bounded gesture");
         Expect(Reaction.Read("{\"reply\":\"x\",\"action\":\"exec\",\"memory\":\"密码123\"}").Action==Pose.Float,"reject non gesture");
@@ -363,6 +416,9 @@ internal static class Checks {
         Expect(root.FindName("PickDsh") is Button&&root.FindName("PickDshFolder") is Button&&
                root.FindName("DshPath") is TextBox&&root.FindName("ApplyDsh") is Button&&root.FindName("TestDsh") is Button,"DSH controls");
         var feed=(StackPanel)root.FindName("Feed");
+        Expect(((CheckBox)root.FindName("Balloons")).IsChecked==true&&
+               ((CheckBox)root.FindName("CloudBubble")).IsChecked==false&&
+               root.FindName("TrySpeech") is Button&&root.FindName("Cuddle") is Button,"speech controls");
         var input=(TextBox)root.FindName("Input");
         input.Text="贴贴";
         ((Button)root.FindName("Send")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

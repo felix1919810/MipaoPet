@@ -10,6 +10,7 @@ namespace Mipao {
 // between adjacent nodes. A common warp keeps the outline continuous at joints.
 internal sealed class Rig {
     internal double TouchAt=-10;
+    internal double Pull,LandAt=-10;
     internal int TouchZone=-1;
     internal static double Impulse(double elapsed){
         if(elapsed<=0||elapsed>=1.2)return 0;
@@ -147,6 +148,11 @@ internal sealed class Rig {
         double glance=lookX*6+peekOut;
         double nod=lookY*4-2.4*air+(meal?6*raise+1.5*chew:love?-5*push:think?2.6*attention:0);
         double press=Impulse(t-TouchAt),follow=Impulse(t-TouchAt-.085);
+        if(lift){roll-=Pull*.15;curlsL-=Pull*1.8;curlsR-=Pull*1.5;tailAngle+=Pull*.29;}
+        if(p==Pose.Float){
+            nod+=Impulse(t-LandAt)*25;fluff-=Impulse(t-LandAt-.09)*16;
+            tailAngle-=Impulse(t-LandAt-.14)*.33;
+        }
         if(TouchZone==0){nod+=17*press;fluff+=19*follow;roll+=.07*follow;}
         if(TouchZone==1){roll-=.13*press;glance+=8*follow;}
         if(TouchZone==2){tailAngle+=.55*press;curlsR+=1.6*follow;}
@@ -225,7 +231,8 @@ internal sealed class Rig {
                     dy+=2.8*attention*Patch(x,y,251,335,44,33);
                     dx+=2.6*slow*Patch(x,y,265,333,26,34);
                     if(lift){
-                        dx+=12*curlsL*Patch(x,y,251,424,110,75);
+                        dx+=(12*curlsL-19*Pull)*Patch(x,y,251,424,110,75);
+                        dy+=Math.Sin(t*10)*9*(Patch(x,y,229,434,37,62)-Patch(x,y,280,434,37,62));
                         dy+=.08*(x-258)*air*Patch(x,y,258,432,100,64);
                     }
                 }
@@ -270,6 +277,54 @@ internal sealed class Rig {
                 u=endU;v=endV;
             }
         }
+    }
+    internal BitmapSource RenderCel(uint[] pixels,Pose p,double t,double tailSpeed,double gaze,double age,double left,double mouth){
+        // The new drawings have different registration than the old rig. Never warp
+        // the eyes/chopsticks with its old masks. Only add secondary movement.
+        bool wall=p==Pose.Hide;
+        double wave=Math.Sin(3.35*t*tailSpeed),swing=Math.Sin(2.45*t-.4);
+        double breath=Math.Sin(t*3.1);
+        bool arms=p==Pose.Hug||p==Pose.Love;
+        double hold=Ramp(.25,.65,age)*Ramp(.08,.53,left);
+        double reach=hold*(.58+.42*Math.Cos((age-.76)*5.1));
+        double tilt=hold*.052*Math.Sin(3.1*age-.8);
+        double nod=Impulse(t-TouchAt)*11;
+        double lag=Math.Sin(3.35*t*tailSpeed-.78);
+        for(int row=0;row<Nodes;row++)for(int col=0;col<Nodes;col++){
+            double x=col*Cell,y=row*Cell;
+            double tail=Patch(x,y,wall?133:440,wall?348:325,85,116);
+            double strand=Patch(x,y,wall?214:167,38,82,48);
+            double hair=Patch(x,y,wall?203:115,321,64,100);
+            double chest=(1-Ramp(308,438,y))*Ramp(10,125,y);
+            double lockHand=wall?1-Ramp(325,391,x):1;
+            double dx=(hair*5*swing+strand*6*wave+tail*2*wave+(wall?gaze*8*chest:0))*lockHand;
+            double dy=(8*wave*tail+4*swing*strand+chest*2.8*breath)*lockHand;
+            // Rotate around the neck, not the canvas. Shoulders push forward
+            // independently; the heart pose keeps both fingertips together.
+            if(arms){
+                double head=(1-Ramp(209,274,y))*Ramp(0,32,y);
+                dx-=(y-225)*tilt*head;
+                dy+=((x-253)*tilt+nod)*head;
+                if(p==Pose.Hug){
+                    double hand=Patch(x,y,101,276,83,65)-Patch(x,y,404,276,83,65);
+                    dx-=hand*reach*9;
+                    dy-=Math.Abs(hand)*reach*11;
+                }else dy-=reach*6*Patch(x,y,258,269,98,58);
+                if(mouth>=0)dy+=(y-222)*(mouth-.5)*.47*Patch(x,y,255,222,42,39);
+            }else if(wall){
+                dy+=lockHand*chest*(nod+2*gaze);
+            }else{
+                // Loose curls follow the bite without bending the chopsticks.
+                dx+=Patch(x,y,378,284,52,121)*lag*5;
+            }
+            dy+=tail*lag*4*Ramp(250,385,y);
+            if(y>=454)dx=dy=0;
+            int k=row*Nodes+col;
+            mapX[k]=(int)Math.Round((x-dx)*Fixed);mapY[k]=(int)Math.Round((y-dy)*Fixed);
+        }
+        Raster(pixels);
+        image.WritePixels(new Int32Rect(0,0,Size,Size),surface,Size*4,0);
+        return image;
     }
     internal BitmapSource Render(Pose p,double t,double lx,double ly,double tailSpeed=1,double mouth=-1,string expression="normal"){
         Cage(p,t,lx,ly,tailSpeed,mouth,expression);

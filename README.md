@@ -6,6 +6,14 @@
 
 ![害羞、抱抱和转圈](docs/moods.png)
 
+## v1.7.0 动作和说话气泡
+
+在「设置 → 陪伴」可开关说话气泡并试播。和她贴贴、抱抱、喂饭时，气泡里的台词会跟着动作变。左击气泡聊天，右击收起。在线文字回复预览默认关闭，不在气泡中展示截图分析或 DSH 报告。
+
+用 `powershell.exe -NoProfile -File .\build.ps1 -Preview` 单独构建到 `build\preview-bubbles`，不会打包到正式发布目录。再运行 `powershell.exe -NoProfile -File tools\Animate.ps1 -Reels` 生成 5 秒动图。生成的 Mipao-Studio.exe 直接打开放映室；完整桌宠也可用 `Mipao.exe --studio` 或右键菜单进入。两者是同一程序的不同入口。
+
+三组新图集各 12 格，来自本项目现有形象的生成式扩展。吃饭、抱抱、比心、左右探头按动作时钟播放；待机、睡觉、转圈等仍使用原有动画。拖动后松手会回弹。测试完整桌宠前请退出旧实例；完整版本沿用本机配置，独立放映室不加载聊天和凭据。
+
 ## 先来试试
 
 - Windows 10 / 11，.NET Framework 4.8。双击 Mipao-Setup.exe，确认后安装至当前账户。桌面提供启动和卸载快捷方式。
@@ -55,9 +63,9 @@ DSH 是独立可选入口。设置 → 连接 → DSH → **选文件**，可指
 
 ## 维护者发布
 
-1. 修改 src/Main.cs 中 AssemblyVersion（例 1.6.0.0），同步说明，提交并推送 main。
+1. 修改 src/Main.cs 中 AssemblyVersion（例 1.7.0.0），同步说明，提交并推送 main。
 2. 在初次签名的 Windows 用户和机器上，依次运行 `powershell.exe -NoProfile -File build.ps1` 和 `powershell.exe -NoProfile -File tools\Sign.ps1`。不要再次初始化密钥。
-3. 打开 [新建 Release](https://github.com/felix1919810/MipaoPet/releases/new)，使用匹配的标签 v1.6.0，上传同一次构建的 Mipao-Setup.exe、Mipao-Setup.exe.sig、Mipao-update.txt、Mipao-zip.txt 和 Mipao-Windows.zip，设为最新正式版。不要复用旧标签或覆盖既有资产。
+3. 打开 [新建 Release](https://github.com/felix1919810/MipaoPet/releases/new)，使用匹配的标签 v1.7.0，上传同一次构建的 Mipao-Setup.exe、Mipao-Setup.exe.sig、Mipao-update.txt、Mipao-zip.txt 和 Mipao-Windows.zip，设为最新正式版。不要复用旧标签或覆盖既有资产。
 4. 发布后执行安装程序的 --probe-release 检查，退出码 0 表示客户端读取到了匹配版本并验证了公开安装包签名。再分别使用 `--probe-release mirror1`、`--probe-release mirror2` 和 `--probe-release auto` 检查线路。用 `--probe-zip direct` 或 `--probe-zip mirror1`、`--probe-zip mirror2` 单独检查 ZIP。上述命令均不安装。
 5. 可用 `powershell.exe -NoProfile -File tools\Test-Upgrade.ps1 -Previous 旧版安装包路径` 检查拒绝篡改和替换旧文件。签名后运行 `powershell.exe -NoProfile -File tools\Test-UpdateNetwork.ps1` 模拟 HTTP 403、HTML、超时和篡改。
 

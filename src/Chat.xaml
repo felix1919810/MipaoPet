@@ -1,5 +1,5 @@
 ﻿<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Background="#F5F8FF" CornerRadius="24" BorderThickness="1.5" BorderBrush="White" Margin="12" SnapsToDevicePixels="True" TextElement.FontFamily="Microsoft YaHei UI" TextElement.Foreground="#22345B">
+ Background="#F3F7FE" CornerRadius="24" BorderThickness="1.5" BorderBrush="White" Margin="12" SnapsToDevicePixels="True" TextElement.FontFamily="Microsoft YaHei UI" TextElement.Foreground="#22345B">
  <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="3" Color="#243A77" Opacity=".23"/></Border.Effect>
  <Border.Resources>
   <Style TargetType="Button">
@@ -22,8 +22,16 @@
  <Grid>
   <Grid.RowDefinitions><RowDefinition Height="78"/><RowDefinition Height="*"/></Grid.RowDefinitions>
   <Border Name="Bar" CornerRadius="22,22,0,0">
-   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,.4"><GradientStop Color="#DCEBFF" Offset="0"/><GradientStop Color="#E6EDFF" Offset=".55"/><GradientStop Color="#EDE8FF" Offset="1"/></LinearGradientBrush></Border.Background>
+   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,.4"><GradientStop Color="#D1F3F5" Offset="0"/><GradientStop Color="#DCEAFF" Offset=".55"/><GradientStop Color="#E4DEFF" Offset="1"/></LinearGradientBrush></Border.Background>
    <Grid Margin="16,0">
+    <Viewbox Margin="-16,0" Stretch="Fill" IsHitTestVisible="False">
+    <Canvas Width="372" Height="78">
+     <Path Fill="#82FFFFFF" Data="M 0,65 C 88,104 190,20 372,64 L372,78 L0,78 Z"/>
+     <Path Fill="#F3F7FE" Data="M 0,71 Q 87,52 162,72 T 372,65 L372,78 L0,78 Z"/>
+     <Ellipse Canvas.Left="220" Canvas.Top="18" Width="17" Height="17" Stroke="#AAFFFFFF" StrokeThickness="2"/>
+     <Ellipse Canvas.Left="201" Canvas.Top="38" Width="9" Height="9" Fill="#AAFFFFFF"/>
+     <Ellipse Canvas.Left="242" Canvas.Top="41" Width="5" Height="5" Fill="White"/>
+    </Canvas></Viewbox>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
      <Border Background="White" CornerRadius="26" Width="52" Height="52">
       <Ellipse Margin="2"><Ellipse.Fill><ImageBrush x:Name="Face" Viewbox=".19,.01,.63,.57" Stretch="UniformToFill"/></Ellipse.Fill></Ellipse>
@@ -44,6 +52,7 @@
   </Border>
   <Grid Grid.Row="1" Name="Main" Margin="16,12,16,16">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <Border CornerRadius="16" Padding="4" Background="#E3EBFA">
    <DockPanel>
     <Button Name="Clean" DockPanel.Dock="Right" Content="清空" Padding="8,5" ToolTip="清理桌宠会话和图片，回收桌宠内存" Background="Transparent" Foreground="#657AA1"/>
     <StackPanel Orientation="Horizontal">
@@ -52,6 +61,7 @@
      <Button Name="Agent" Content="DSH 任务" ToolTip="单次任务，提交前确认"/>
     </StackPanel>
    </DockPanel>
+   </Border>
    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Name="Scroll" Margin="0,10,0,6" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
     <StackPanel Name="Feed" Margin="0,0,5,0"/>
    </ScrollViewer>
@@ -90,16 +100,23 @@
     <CheckBox Name="DshLogin" Content="使用 DSH 已保存的凭据" Visibility="Collapsed" IsChecked="False"
      Margin="2,2,0,9" Foreground="#345798" FontSize="13" ToolTip="只对确认的任务启用。由 DSH 自己读取账号或密钥，不使用米泡保存的 Key。"/>
     <StackPanel Name="Shortcuts" Orientation="Horizontal" Margin="0,0,0,10">
-    <Button Name="Hug" Content="贴贴" Background="#FFE8F1" Foreground="#B94E7A"/>
+    <Button Name="Hug" Content="♡ 贴贴" Background="#FFE8F1" Foreground="#B94E7A"/>
+    <Button Name="Cuddle" Content="抱抱" Background="#EAE6FF" Foreground="#61489A" Margin="6,0,0,0"/>
     <Button Name="Rice" Content="喂白饭" Margin="6,0" Background="#FFF0D8" Foreground="#985C32"/>
-    <Button Name="Focus" Content="专注 25 分钟" Background="#E1F5F2" Foreground="#25776D"/>
+    <Button Name="Focus" Content="专注 25 分" Background="#E1F5F2" Foreground="#25776D"/>
    </StackPanel>
    </StackPanel>
    <Border Grid.Row="3" Name="Attachment" Visibility="Collapsed" Background="#E7EEFF" CornerRadius="12" Padding="8" Margin="0,0,0,8">
     <DockPanel><Button Name="Discard" Content="移除" DockPanel.Dock="Right" VerticalAlignment="Center"/><Image Name="Photo" Height="50" Width="86" Cursor="Hand" ToolTip="点击放大预览"/>
      <TextBlock Text="待发送 · 仅在本机&#x0a;点击缩略图查看" Margin="10,0,0,0" FontSize="12" VerticalAlignment="Center"/></DockPanel>
    </Border>
-   <Border Grid.Row="4" Padding="11,10,9,8" Background="White" CornerRadius="16" BorderBrush="#D5E2FA" BorderThickness="1">
+   <Border Grid.Row="4" Padding="11,10,9,8" Background="White" CornerRadius="19" BorderThickness="1.3">
+    <Border.Style><Style TargetType="Border">
+     <Setter Property="BorderBrush" Value="#D2E0F6"/>
+     <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True">
+      <Setter Property="BorderBrush" Value="#799DF1"/>
+     </Trigger></Style.Triggers>
+    </Style></Border.Style>
     <StackPanel>
      <Grid>
       <TextBlock Name="Hint" Text="想和米泡说点什么？" IsHitTestVisible="False" Foreground="#8192AF" Margin="3,1" FontSize="14"/>
@@ -131,7 +148,7 @@
    <StackPanel Margin="0,0,4,8">
     <StackPanel Name="PageUpdate" Visibility="Collapsed">
     <TextBlock FontSize="16" FontWeight="Bold" Text="版本与下载" Margin="0,6,0,0"/>
-    <Border Background="#E6EDFF" Padding="10" CornerRadius="12" Margin="0,10,0,0">
+    <Border Background="#DCEAFF" Padding="10" CornerRadius="12" Margin="0,10,0,0">
      <StackPanel>
       <DockPanel><Button DockPanel.Dock="Right" Name="Update" Background="#4168E6" Foreground="White" Content="一键更新"/><TextBlock Name="BuildLabel" VerticalAlignment="Center" FontSize="13" Foreground="#345798"/></DockPanel>
       <DockPanel Margin="0,10,0,0">
@@ -198,6 +215,16 @@
     <TextBlock Text="8–23 时，每天最多 3 次，间隔至少 60 分钟。不自动截图。" Foreground="#516588" Margin="0,5,0,10" LineHeight="19"/>
     </StackPanel>
     <StackPanel Name="PageExtras">
+    <Border Background="#EFF6FF" Padding="12,10" Margin="0,10,0,4" CornerRadius="15">
+     <StackPanel>
+      <DockPanel>
+       <Button Name="TrySpeech" DockPanel.Dock="Right" Content="试一下" Padding="10,5" Background="White"/>
+       <CheckBox Name="Balloons" Content="鲸鱼娘说话气泡" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14"/>
+      </DockPanel>
+      <CheckBox Name="CloudBubble" Content="在桌面预览在线文字回复" Margin="0,9,0,5"/>
+      <TextBlock Foreground="#4E688C" LineHeight="18" FontSize="12" Text="左键气泡打开聊天，右键收起。截图分析和任务报告只在聊天里显示。"/>
+     </StackPanel>
+    </Border>
     <TextBlock Text="桌面陪伴" FontWeight="SemiBold" FontSize="14" Margin="0,10,0,8"/>
     <CheckBox Name="Top" IsChecked="True" Content="总在最前面" Margin="0,3,0,8"/>
     <CheckBox Name="Meals" IsChecked="True" Content="早餐 8 点、午餐 12 点、晚餐 18 点吃饭"/>

@@ -9,7 +9,7 @@ using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 using System.Reflection;
 [assembly:AssemblyTitle("米泡 · 鲸鱼娘")]
-[assembly:AssemblyVersion("1.6.0.0")]
+[assembly:AssemblyVersion("1.7.0.0")]
 namespace Mipao {
 internal static class Program {
     const string Single=@"Local\MipaoPet_Run_v1",StopEvent=@"Local\MipaoPet_Exit_v1";
@@ -72,6 +72,8 @@ internal static class Program {
     [STAThread] static int Main(string[] args){
         try{
             if(args.Length==1&&args[0]=="--check")return Checks.Run();
+            if((args.Length==1&&args[0]=="--studio")||(args.Length==0&&Path.GetFileName(Self).Equals("Mipao-Studio.exe",StringComparison.OrdinalIgnoreCase)))
+                return new Application().Run(new Studio());
             if(args.Length==1&&args[0]=="--remove")return Remove();
             if((args.Length==1||args.Length==2)&&(args[0]=="--probe-release"||args[0]=="--probe-zip")){
                 int route=args.Length==1?1:Array.IndexOf(new[]{"auto","direct","mirror1","mirror2"},args[1]);

@@ -25,6 +25,8 @@ internal sealed partial class Chat : Window {
     List<Round> memory=new List<Round>();
     CancellationTokenSource cancel;
     bool taking;
+    internal bool Capturing{get{return taking||viewing!=null;}}
+    internal bool InPreferences{get{return IsVisible&&Get<FrameworkElement>("Preferences").IsVisible;}}
     internal bool Busy {get{return cancel!=null||operating;}}
     internal bool Meals {get{return Get<CheckBox>("Meals").IsChecked==true;}}
     T Get<T>(string name) where T:class{return (T)root.FindName(name);}
@@ -58,6 +60,7 @@ internal sealed partial class Chat : Window {
         Get<CheckBox>("Top").Click+=delegate{Topmost=pet.Topmost=Get<CheckBox>("Top").IsChecked==true;};
         Click("Clean",Clean);Click("Capture",Capture);Click("Discard",()=>Attach(null));
         Click("Rice",()=>Command("吃饭"));Click("Hug",()=>Command("贴贴"));Click("Focus",()=>Command("25分钟后提醒我起来活动一下"));
+        Click("Cuddle",()=>Command("抱抱"));
         Click("Send",Submit);
         input.TextChanged+=delegate{if(input.Text.Length!=0){DropPlan();pet.Wake();}Visible("Hint",input.Text.Length==0);};
         input.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Enter && Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;if(!e.IsRepeat)Submit();}};
@@ -106,7 +109,7 @@ internal sealed partial class Chat : Window {
     void Settings(bool on){
         Visible("Preferences",on);Visible("Main",!on);
         if(on){
-            EndWatch();Page("Home");
+            pet.Silence();EndWatch();Page("Home");
             DropPlan();Get<TextBox>("NameInput").Text=Nick.Current;
             Get<TextBlock>("NameNotice").Text="1–12 个字符，在线和 DSH 对话会使用这个名字。";
             DiaryFields();KeyState();
@@ -232,7 +235,7 @@ internal sealed partial class Chat : Window {
         if(m!=2)Get<CheckBox>("DshLogin").IsChecked=false;
         string[] names={"Offline","Online","Agent"};
         for(int i=0;i<3;i++){
-            var b=Get<Button>(names[i]);b.Background=ColorOf(i==m?"#4168E6":"#E6EEFF");b.Foreground=i==m?Brushes.White:ColorOf("#345798");
+            var b=Get<Button>(names[i]);b.Background=ColorOf(i==m?"#345FD2":"#00FFFFFF");b.Foreground=i==m?Brushes.White:ColorOf("#345798");
         }
         Get<TextBlock>("Status").Text=new[]{"离线陪伴","在线 · DeepSeek","DSH · 只读任务"}[m];
         Get<TextBlock>("Hint").Text=new[]{"想和"+Nick.Current+"说点什么？","发给 DeepSeek，Shift + Enter 换行","本机指令，或交给 DSH 的只读任务"}[m];
@@ -244,14 +247,17 @@ internal sealed partial class Chat : Window {
         var box=new TextBox{Text=text,IsReadOnly=true,IsReadOnlyCaretVisible=false,BorderThickness=new Thickness(0),Background=Brushes.Transparent,
             Foreground=mine?Brushes.White:ColorOf("#253B64"),TextWrapping=TextWrapping.Wrap,FontSize=14,Padding=new Thickness(0),Cursor=Cursors.IBeam};
         TextBlock.SetLineHeight(box,22);
-        var b=new Border{Child=box,Padding=new Thickness(11,9,11,9),Margin=new Thickness(0,2,0,8),MaxWidth=289,
-            CornerRadius=mine?new CornerRadius(15,4,15,15):new CornerRadius(4,15,15,15),Background=mine?ColorOf("#466EE5"):Brushes.White,
+        var b=new Border{Child=box,Padding=new Thickness(12,9,12,9),Margin=new Thickness(0,2,0,10),MaxWidth=289,
+            BorderThickness=new Thickness(mine?0:1),BorderBrush=ColorOf("#DEE8FA"),
+            CornerRadius=mine?new CornerRadius(17,5,17,17):new CornerRadius(5,17,17,17),
+            Background=mine?(Brush)new LinearGradientBrush(Color.FromRgb(47,103,219),Color.FromRgb(90,83,204),25):Brushes.White,
             HorizontalAlignment=mine?HorizontalAlignment.Right:HorizontalAlignment.Left};
         if(feed.Children.Count>=40)feed.Children.RemoveAt(0);
         feed.Children.Add(b);
         Get<ScrollViewer>("Scroll").ScrollToEnd();
     }
-    internal void Reply(string s){Add(s,false);pet.Speak(s);pet.Say(s);}
+    internal void Reply(string s){Add(s,false);pet.Speak(s);if(Busy)pet.Silence();}
+    void Scene(string s){Add(s,false);pet.Say(s);}
     internal void Stop(){EndWatch();CancelPrompt();if(cancel!=null)cancel.Cancel();}
     void Clean(){
         if(Busy){Reply("请先停止当前请求再清理哦。");return;}
@@ -291,17 +297,17 @@ internal sealed partial class Chat : Window {
             else if(Life.Notes.Contains(note))Reply("已经记好啦。");else Offer(note);
             return true;
         }
-        if(q=="脸红"||q=="害羞"){pet.Act(Pose.Float,5,1,"blush");Reply("你再这样看我，脸都要烫啦……");return true;}
-        if(q=="眨眼"){pet.Act(Pose.Float,3,1,"wink");Reply("咕噜，给你一个小暗号！");return true;}
-        if(q=="惊讶"){pet.Act(Pose.Float,3,1,"surprise");Reply("哇！真的吗？");return true;}
-        if(q=="转圈"||q=="转个圈"){pet.Act(Pose.Spin,3);Reply("看好啦，鲸鱼娘的海上华尔兹！");return true;}
-        if(q=="藏饭碗"){pet.Act(Pose.Shy,5);Reply("我才没有偷偷加餐呢……");return true;}
-        if(q=="抱抱"){pet.Act(Pose.Hug,5);Reply("接住你啦，先靠一会儿。");return true;}
+        if(q=="脸红"||q=="害羞"){pet.Act(Pose.Float,5,1,"blush");Scene("你再这样看我，脸都要烫啦……");return true;}
+        if(q=="眨眼"){pet.Act(Pose.Float,3,1,"wink");Scene("咕噜，给你一个小暗号！");return true;}
+        if(q=="惊讶"){pet.Act(Pose.Float,3,1,"surprise");Scene("哇！真的吗？");return true;}
+        if(q=="转圈"||q=="转个圈"){pet.Act(Pose.Spin,3);Scene("看好啦，鲸鱼娘的海上华尔兹！");return true;}
+        if(q=="藏饭碗"){pet.Act(Pose.Shy,5);Scene("我才没有偷偷加餐呢……");return true;}
+        if(q=="抱抱"){pet.Perform(Pose.Hug,5);Add("接住你啦，先靠一会儿。",false);return true;}
         if(q=="清理缓存"||q=="释放内存"){Clean();return true;}
         if(q=="截图"||q=="截屏"){Capture();return true;}
-        if(q=="吃饭"||q=="喂饭"||q=="吃白米饭"||q=="喂白饭"||q=="开饭啦"){pet.Act(Pose.Lunch,12);Reply("啊呜！白米饭香香的，你也要记得吃饭呀。");return true;}
-        if(q=="睡觉"||q=="晚安"){pet.Sleep();Reply("那我抱着小鲸鱼睡啦，摸摸我就醒。");return true;}
-        if(q=="贴贴"||q=="摸摸"||q=="摸摸头"){pet.Act(Pose.Love,3);Reply("啵！今天的小心心全都给你。");return true;}
+        if(q=="吃饭"||q=="喂饭"||q=="吃白米饭"||q=="喂白饭"||q=="开饭啦"){pet.Perform(Pose.Lunch,12);Add("啊呜！白米饭香香的，你也要记得吃饭呀。",false);return true;}
+        if(q=="睡觉"||q=="晚安"){pet.Sleep();Scene("那我抱着小鲸鱼睡啦，摸摸我就醒。");return true;}
+        if(q=="贴贴"||q=="比心"||q=="摸摸"||q=="摸摸头"){pet.Perform(Pose.Love,3);Add("啵！今天的小心心全都给你。",false);return true;}
         if(q=="取消提醒"){pet.ClearTimers();Reply("已经取消所有待办提醒。");return true;}
         if(Brain.Reminder(q,out n,out item)){Reply(pet.Remind(n,item));return true;}
         return false;
@@ -321,7 +327,7 @@ internal sealed partial class Chat : Window {
             if(System.Text.RegularExpressions.Regex.IsMatch(q,"累|难过|烦|伤心|焦虑|压力"))pet.Act(Pose.Hug,5);
             else if(System.Text.RegularExpressions.Regex.IsMatch(q,"开心|搞定|成功|好耶"))pet.Act(Pose.Spin,2.5);
             else if(System.Text.RegularExpressions.Regex.IsMatch(q,"想你|谢谢|回来啦|到家"))pet.Act(Pose.Love,3,1.3,"blush");
-            Reply(Brain.Offline(q));return;}
+            Scene(Brain.Offline(q));return;}
         Dsh cli=null;string key=null;bool stored=false,writeTask=false;
         string work=folder;
         if(mode==1){
@@ -352,6 +358,7 @@ internal sealed partial class Chat : Window {
                 var r=Reaction.ForChat(result,q);
                 var suggestion=pic==null?DeskPlan.Parse(q,r.Computer):null;
                 if(suggestion!=null){
+                    pet.Silence();
                     answered=true;
                     if(IsVisible&&Get<UIElement>("Main").IsVisible&&input.Text.Length==0)Present(suggestion);
                     else Reply("这项操作需要你当面确认，还没有执行。需要时请重新发送。");
@@ -359,8 +366,8 @@ internal sealed partial class Chat : Window {
                 }
                 if(memory.Count>=6)memory.RemoveAt(0);
                 memory.Add(new Round{Q=(pic==null?"":"[上轮截图已移除] ")+q,A=r.Reply,History=r.History()});
-                answered=true;Respond(r,true);
-            }else{answered=true;pet.Wake();Reply((writeTask?"DSH 读写报告 · 请核对文件\n":"")+result);}
+                answered=true;Respond(r,true,pic!=null);
+            }else{answered=true;pet.Wake();Add((writeTask?"DSH 读写报告 · 请核对文件\n":"")+result,false);pet.Say("任务报告放进聊天里啦。");}
         }catch(OperationCanceledException){Reply(token.IsCancellationRequested?"已停止等待。":"请求超时啦，稍后再试吧。");}
         catch(ApplicationException e){Reply(e.Message);}
         catch(System.Net.Http.HttpRequestException){Reply("连接 DeepSeek 失败，请检查网络后重试。");}

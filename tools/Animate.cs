@@ -75,7 +75,78 @@ class Animate {
             b.Write((byte)59);
         }
     }
-    [STAThread]static int Main(){
+    static void ReelsPreview(){
+        const int width=720,height=378,frames=100;
+        string dir="build/preview-bubbles";
+        Directory.CreateDirectory(dir);
+        string path=Path.Combine(dir,"Mipao-Motion.gif");
+        var scene=new Canvas{Width=width,Height=height,ClipToBounds=true,
+            Background=new LinearGradientBrush(Color.FromRgb(223,240,255),Color.FromRgb(249,234,250),35)};
+        var actors=new Whale[3];
+        var speech=new SpeechCard[3];
+        var words=new[]{"吃白饭","抱抱  ·  比心","贴边探头"};
+        for(int j=0;j<3;j++){
+            double left=10+234*j;
+            var panel=new Border{Width=226,Height=352,CornerRadius=new CornerRadius(21),
+                Background=new SolidColorBrush(Color.FromArgb(170,255,255,255))};
+            Canvas.SetLeft(panel,left);Canvas.SetTop(panel,13);scene.Children.Add(panel);
+            var stage=new Canvas{Width=226,Height=223,ClipToBounds=true};
+            Canvas.SetLeft(stage,left);Canvas.SetTop(stage,98);scene.Children.Add(stage);
+            var card=speech[j]=new SpeechCard{Width=216,Height=82};
+            card.Aim(true,j==2?.68:.5);
+            Canvas.SetLeft(card,left+5);Canvas.SetTop(card,16);scene.Children.Add(card);
+            var a=actors[j]=new Whale{Width=222,Height=222};
+            Canvas.SetLeft(a,j==2?a.Dock(1,222,new Rect(0,0,226,223),0):2);
+            if(j==2)a.PeekTap(2.1);
+            stage.Children.Add(a);
+            var caption=new TextBlock{Width=226,Text=words[j],TextAlignment=TextAlignment.Center,FontSize=16,
+                FontWeight=FontWeights.SemiBold,FontFamily=new FontFamily("Microsoft YaHei UI"),
+                Foreground=new SolidColorBrush(Color.FromRgb(46,70,123))};
+            Canvas.SetLeft(caption,left);Canvas.SetTop(caption,323);scene.Children.Add(caption);
+        }
+        scene.Measure(new Size(width,height));scene.Arrange(new Rect(0,0,width,height));
+        using(var b=new BinaryWriter(File.Create(path))){
+            b.Write(Encoding.ASCII.GetBytes("GIF89a"));b.Write((ushort)width);b.Write((ushort)height);
+            b.Write(new byte[]{112,0,0,33,255,11});b.Write(Encoding.ASCII.GetBytes("NETSCAPE2.0"));
+            b.Write(new byte[]{3,1,0,0,0});
+            for(int i=0;i<frames;i++){
+                double t=i*.05,part=t%2.5;
+                actors[0].Play(Pose.Lunch,t,t,5-t);
+                actors[1].Play(t<2.5?Pose.Hug:Pose.Love,t,part,2.5-part);
+                actors[2].Play(Pose.Hide,t,t,5-t);
+                for(int j=0;j<3;j++){
+                    var mode=actors[j].Mode;
+                    speech[j].Set("米泡",SpeechCard.Cue(mode,j==1?part:t),mode);
+                }
+                scene.UpdateLayout();
+                var pic=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+                pic.Render(scene);Frame(b,pic);
+                if(i==14){
+                    var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(pic));
+                    using(var f=File.Create(Path.Combine(dir,"motion.png")))enc.Save(f);
+                }
+            }
+            b.Write((byte)59);
+        }
+        using(var stream=File.OpenRead(path)){
+            var movie=new GifBitmapDecoder(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
+            if(movie.Frames.Count!=frames)throw new InvalidDataException("Motion frame count");
+            var first=new byte[width*height*4];var z=new byte[first.Length];
+            new FormatConvertedBitmap(movie.Frames[0],PixelFormats.Bgra32,null,0).CopyPixels(first,width*4,0);
+            new FormatConvertedBitmap(movie.Frames[24],PixelFormats.Bgra32,null,0).CopyPixels(z,width*4,0);
+            for(int slot=0;slot<3;slot++){
+                int hits=0;
+                for(int y=40;y<220;y++)for(int x=20+234*slot;x<230+234*slot;x++){
+                    int pos=(y*width+x)*4;
+                    if(Math.Abs(first[pos+2]-z[pos+2])>40)hits++;
+                }
+                if(hits<500)throw new InvalidDataException("Frozen clip "+slot);
+                Console.WriteLine("Motion {0}: {1} changed pixels",slot,hits);
+            }
+        }
+    }
+    [STAThread]static int Main(string[] args){
+        if(args.Length==1&&args[0]=="--reels"){ReelsPreview();return 0;}
         Duo();
         CloseUps();
         var canvas=new Canvas{Width=W,Height=H,Background=new SolidColorBrush(Color.FromRgb(231,239,255))};
