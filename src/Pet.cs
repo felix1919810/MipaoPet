@@ -123,6 +123,7 @@ internal sealed class Pet : Window {
         m.Items.Add(new Separator());
         item("喂一碗白饭",()=>Perform(Pose.Lunch,12));
         item("抱一下",()=>Perform(Pose.Hug,4));
+        item("给我加油",()=>Perform(Pose.Cheer,3.6));
         item("哄她睡觉",()=>{Sleep();Say("给我留一小块枕头就好……");});
         item("动作放映室",()=>new Studio(Nick.Current).Show());
         m.Items.Add(new Separator());
@@ -254,7 +255,7 @@ internal sealed class Pet : Window {
         Say(SpeechCard.Cue(pose,0));
         if(bubble.IsVisible)secondLine=actionStart+SpeechCard.Beat(pose);
     }
-    internal void Act(Pose pose,double duration,double speed=1,string face="normal"){Wake();girl.Expression=face;action=pose;actionStart=Now;until=Now+duration;girl.Tail=speed;}
+    internal void Act(Pose pose,double duration,double speed=1,string face="normal"){Wake();action=pose;actionStart=Now;girl.Express(face,actionStart);until=actionStart+duration;girl.Tail=speed;}
     internal static Pose Dance(double elapsed){
         if(elapsed<.35||elapsed>=1.59)return Pose.Spin;
         return (Pose)((int)Pose.Spin+((int)((elapsed-.35)/.155)+1)%4);
@@ -293,7 +294,8 @@ internal sealed class Pet : Window {
             Say("我眯一小会儿……摸摸头就醒。");
         if(now>=until){girl.Tail=1;girl.Expression="normal";}
         girl.Mouth=Chat.Busy?-1:MouthAt(speech,now-saidAt);
-        var interval=TimeSpan.FromMilliseconds(state==Pose.Sleep?95:40);
+        bool active=drag||now<until||girl.Mouth>=0||state==Pose.Hide||state==Pose.Think||now-last<1.2;
+        var interval=TimeSpan.FromMilliseconds(state==Pose.Sleep?95:active?33:50);
         if(tick.Interval!=interval)tick.Interval=interval;
         if(state==Pose.Float||state==Pose.Hide||state==Pose.Think){
             var mouse=CursorPoint();

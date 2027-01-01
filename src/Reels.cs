@@ -32,26 +32,46 @@ internal static class Reels {
     static readonly Track Heart=new Track(0,90,1,140,2,120,6,120,7,115,8,180,9,420,10,195,9,220,8,160);
     static readonly Track ArmsDown=new Track(4,75,3,85,2,95,1,105,0,100);
     static readonly Track HeartDown=new Track(8,90,7,85,6,95,11,145,0,95);
+    static readonly Track CheerUp=new Track(0,135,1,145,6,120);
+    static readonly Track CheerDown=new Track(6,95,1,125,11,105,0,130);
     static readonly Track Bite=new Track(0,190,1,165,2,250,3,135,4,125,5,120,6,155,7,140,8,175,7,105,8,165,9,200,10,270,11,225);
     static readonly Track Arrive=new Track(0,115,1,110,2,120,3,145,4,210,5,180,6,350);
     static readonly Track Watch=new Track(6,1300,7,145,6,640,4,370,3,520,4,310,6,1250,9,420,6,650);
     static readonly Track Duck=new Track(7,130,8,210,9,130,10,105,11,355,1,105,2,110,3,130,4,110,6,200);
+    // Relative forehead registration in the 512px peek cells. Anticipate the
+    // next drawing by 48ms and finish the motion after its cut, without fading.
+    static readonly int[] Forehead={414,376,338,306,304,301,301,301,301,311,356,412};
+    internal static double PeekShift(double seconds,double sinceTap){
+        int current=Index(Pose.Hide,seconds,0,sinceTap);
+        double center=0;
+        for(int j=-4;j<=4;j++){
+            double offset=.012*j;
+            int cel=Index(Pose.Hide,Math.Max(0,seconds+offset),0,sinceTap<0?-1:sinceTap+offset);
+            center+=Forehead[cel]*(5-Math.Abs(j));
+        }
+        return center/25-Forehead[current];
+    }
+    static long MealTime(double seconds,double remaining){
+        if(Double.IsInfinity(remaining))return (long)(Math.Max(0,seconds)*1000)%Bite.Length;
+        if(remaining<=.001)return Bite.Length-1;
+        double total=Math.Max(.01,seconds+remaining);
+        int bites=Math.Max(1,(int)Math.Round(total*1000/Bite.Length));
+        return (long)(seconds/total*bites*Bite.Length)%Bite.Length;
+    }
+    internal static double Chew(double seconds,double remaining){
+        double u=(MealTime(seconds,remaining)-1080)/800.0;
+        if(u<=0||u>=1)return 0;
+        return Math.Sin(Math.PI*u)*Math.Sin(Math.PI*4*u);
+    }
     internal static int Index(Pose pose,double seconds,double remaining,double sinceTap){
         long t=(long)(Math.Max(0,seconds)*1000+.001);
         if(pose==Pose.Hide){
             if(sinceTap>=0&&sinceTap*1000<Duck.Length)return Duck.At((long)(sinceTap*1000));
             return t<Arrive.Length?Arrive.At(t):Watch.At((t-Arrive.Length)%Watch.Length);
         }
-        if(pose==Pose.Lunch){
-            // Finish a full bite; stretch time slightly rather than cutting off the swallow.
-            if(!Double.IsInfinity(remaining)){
-                double total=Math.Max(.01,seconds+remaining);
-                int bites=Math.Max(1,(int)Math.Round(total*1000/Bite.Length));
-                if(remaining<=.001)return 11;
-                t=(long)(seconds/total*bites*Bite.Length);
-            }
-            return Bite.At(t%Bite.Length);
-        }
+        if(pose==Pose.Lunch)return Bite.At(MealTime(seconds,remaining));
+        if(pose==Pose.Cheer)return remaining*1000<=CheerDown.Length?
+            CheerDown.At(CheerDown.Length-(long)(Math.Max(0,remaining)*1000)):CheerUp.At(t);
         if(pose!=Pose.Love&&pose!=Pose.Hug)return -1;
         Track start=pose==Pose.Hug?Embrace:Heart,exit=pose==Pose.Hug?ArmsDown:HeartDown;
         if(remaining*1000<=exit.Length)return exit.At(exit.Length-(long)(Math.Max(0,remaining)*1000));

@@ -8,16 +8,16 @@ using System.Windows.Threading;
 
 namespace Mipao {
 internal sealed class Studio : Window {
-    static readonly Pose[] Modes={Pose.Lunch,Pose.Hug,Pose.Love,Pose.Hide,Pose.Hide};
-    static readonly string[] Titles={"吃白饭","抱抱","比心","左探头","右探头"};
-    static readonly string[] Notes={"舀一口饭，嚼两下，再咽下去。","伸手，等你抱住，再慢慢放下。","手指合起来，再偷偷眨一下眼。","朝屏幕里看，躲一下，再探出头。","换到右边，手指始终搭在窗沿。"};
-    static readonly double[] Times={5.2,3,3,4,4};
+    static readonly Pose[] Modes={Pose.Lunch,Pose.Hug,Pose.Love,Pose.Hide,Pose.Hide,Pose.Cheer};
+    static readonly string[] Titles={"吃白饭","抱抱","比心","左探头","右探头","加油"};
+    static readonly string[] Notes={"舀一口饭，嚼两下，再咽下去。","伸手，等你抱住，再慢慢放下。","手指合起来，再偷偷眨一下眼。","朝屏幕里看，躲一下，再探出头。","换到右边，手指始终搭在窗沿。","左手一下，右手一下，给你打气！"};
+    static readonly double[] Times={5.2,3,3,4,4,3.6};
     readonly DispatcherTimer tick=new DispatcherTimer();
     readonly Stopwatch clock=new Stopwatch();
     readonly Whale actor=new Whale{Width=222,Height=222,VerticalAlignment=VerticalAlignment.Bottom};
     readonly SpeechCard card=new SpeechCard{Width=226,VerticalAlignment=VerticalAlignment.Top};
     readonly Slider seek=new Slider{Minimum=0,Margin=new Thickness(0,14,0,12)};
-    readonly Button[] tabs=new Button[5];
+    readonly Button[] tabs=new Button[Modes.Length];
     readonly TextBlock note=new TextBlock{FontSize=14,TextAlignment=TextAlignment.Center};
     readonly TextBlock stamp=new TextBlock{FontSize=12,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right};
     readonly CheckBox cycle=new CheckBox{Content="轮播",IsChecked=true,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(14,0,0,0)};
@@ -73,7 +73,7 @@ internal sealed class Studio : Window {
         play.Click+=delegate{playing=!playing;play.Content=playing?"暂停":"播放";};
         speed.Click+=delegate{rate=rate==1?.5:1;speed.Content=rate==1?"1×":"0.5×";};
         seek.ValueChanged+=delegate{if(!setting){pos=seek.Value;playing=false;play.Content="播放";Paint();}};
-        tick.Interval=TimeSpan.FromMilliseconds(40);
+        tick.Interval=TimeSpan.FromMilliseconds(33);
         tick.Tick+=delegate{
             double t=clock.Elapsed.TotalSeconds,delta=t-last;last=t;
             if(!playing||WindowState==WindowState.Minimized)return;

@@ -36,6 +36,7 @@ internal sealed class SpeechCard : Decorator {
         switch(p){
             case Pose.Lunch:return first?"啊呜，给你留一口！":"唔，米饭甜甜的～";
             case Pose.Hug:return first?"手张好啦，快来！":"接住你啦。";
+            case Pose.Cheer:return first?"一、二，给你打气！":"慢慢来，我陪着你。";
             case Pose.Love:return first?"猜猜我藏了什么？":"一颗心，送给你！";
             default:return first?"嘘，我藏好啦。":"呀，被你发现啦！";
         }

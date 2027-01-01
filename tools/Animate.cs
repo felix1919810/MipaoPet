@@ -84,7 +84,7 @@ class Animate {
             Background=new LinearGradientBrush(Color.FromRgb(223,240,255),Color.FromRgb(249,234,250),35)};
         var actors=new Whale[3];
         var speech=new SpeechCard[3];
-        var words=new[]{"吃白饭","抱抱  ·  比心","贴边探头"};
+        var words=new[]{"吃白饭","握拳加油","贴边探头"};
         for(int j=0;j<3;j++){
             double left=10+234*j;
             var panel=new Border{Width=226,Height=352,CornerRadius=new CornerRadius(21),
@@ -110,13 +110,13 @@ class Animate {
             b.Write(new byte[]{112,0,0,33,255,11});b.Write(Encoding.ASCII.GetBytes("NETSCAPE2.0"));
             b.Write(new byte[]{3,1,0,0,0});
             for(int i=0;i<frames;i++){
-                double t=i*.05,part=t%2.5;
+                double t=i*.05;
                 actors[0].Play(Pose.Lunch,t,t,5-t);
-                actors[1].Play(t<2.5?Pose.Hug:Pose.Love,t,part,2.5-part);
+                actors[1].Play(Pose.Cheer,t,t,5-t);
                 actors[2].Play(Pose.Hide,t,t,5-t);
                 for(int j=0;j<3;j++){
                     var mode=actors[j].Mode;
-                    speech[j].Set("米泡",SpeechCard.Cue(mode,j==1?part:t),mode);
+                    speech[j].Set("米泡",SpeechCard.Cue(mode,t),mode);
                 }
                 scene.UpdateLayout();
                 var pic=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
@@ -136,7 +136,7 @@ class Animate {
             new FormatConvertedBitmap(movie.Frames[24],PixelFormats.Bgra32,null,0).CopyPixels(z,width*4,0);
             for(int slot=0;slot<3;slot++){
                 int hits=0;
-                for(int y=40;y<220;y++)for(int x=20+234*slot;x<230+234*slot;x++){
+                for(int y=108;y<307;y++)for(int x=20+234*slot;x<230+234*slot;x++){
                     int pos=(y*width+x)*4;
                     if(Math.Abs(first[pos+2]-z[pos+2])>40)hits++;
                 }

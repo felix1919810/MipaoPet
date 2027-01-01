@@ -307,6 +307,9 @@ internal sealed partial class Chat : Window {
         if(q=="转圈"||q=="转个圈"){pet.Act(Pose.Spin,3);Scene("看好啦，鲸鱼娘的海上华尔兹！");return true;}
         if(q=="藏饭碗"){pet.Act(Pose.Shy,5);Scene("我才没有偷偷加餐呢……");return true;}
         if(q=="抱抱"){pet.Perform(Pose.Hug,5);Add("接住你啦，先靠一会儿。",false);return true;}
+        if(q=="加油"||q=="给我加油"||q=="打气"||q=="给我打气"){
+            pet.Perform(Pose.Cheer,3.6);Add("握紧小拳头，给你打气！慢慢来，我陪着你。",false);return true;
+        }
         if(q=="清理缓存"||q=="释放内存"){Clean();return true;}
         if(q=="截图"||q=="截屏"){Capture();return true;}
         if(q=="吃饭"||q=="喂饭"||q=="吃白米饭"||q=="喂白饭"||q=="开饭啦"){pet.Perform(Pose.Lunch,12);Add("啊呜！白米饭香香的，你也要记得吃饭呀。",false);return true;}

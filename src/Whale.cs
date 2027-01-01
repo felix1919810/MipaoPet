@@ -6,7 +6,7 @@ using System.Reflection;
 using System.Globalization;
 
 namespace Mipao {
-public enum Pose { Float, Love, Hide, Sleep, Lunch, Think, Lift, Shy, Hug, Spin, SpinLeft, SpinBack, SpinRight }
+public enum Pose { Float, Love, Hide, Sleep, Lunch, Think, Lift, Shy, Hug, Spin, SpinLeft, SpinBack, SpinRight, Cheer }
 
 public sealed class Whale : FrameworkElement {
     public Pose Mode;
@@ -42,7 +42,8 @@ public sealed class Whale : FrameworkElement {
         }
         return all;
     }
-    public static BitmapSource Frame(Pose mode){return (int)mode>=7?extra[(int)mode-7]:poses[mode==Pose.Lift?0:(int)mode];}
+    public static BitmapSource Frame(Pose mode){return mode==Pose.Cheer?extra[1]:(int)mode>=7?extra[(int)mode-7]:poses[mode==Pose.Lift?0:(int)mode];}
+    internal void Express(string face,double now){Expression=face;body.ExpressionAt=now;frame=null;}
     public Whale(){ RenderOptions.SetBitmapScalingMode(this,BitmapScalingMode.HighQuality); }
     readonly Rig body=new Rig();
     readonly Reels.Player player=new Reels.Player();
@@ -85,8 +86,10 @@ public sealed class Whale : FrameworkElement {
         if(frame==null||renderedTime!=t||renderedMode!=Mode||renderedFlip!=Flip){
             var pixels=player.Get(Mode,Cel);
             drawn=pixels!=null;
-            frame=drawn?body.RenderCel(pixels,Mode,t,Tail,Flip?-gazeX:gazeX,Double.IsNaN(age)?t:age,remaining,Mouth):
-                body.Render(Mode,t,Flip?-gazeX:gazeX,gazeY,Tail,Mouth,Expression);
+            double elapsed=Double.IsNaN(age)?t:age;
+            double lean=peek?Reels.PeekShift(elapsed,t-tap):0;
+            frame=drawn?body.RenderCel(pixels,Mode,t,Tail,Flip?-gazeX:gazeX,elapsed,remaining,Mouth,lean):
+                body.Render(Mode==Pose.Cheer?Pose.Hug:Mode,t,Flip?-gazeX:gazeX,gazeY,Tail,Mouth,Expression);
             renderedTime=t;renderedMode=Mode;renderedFlip=Flip;
         }
         c.PushTransform(new ScaleTransform(n/256,n/256));
@@ -103,6 +106,19 @@ public sealed class Whale : FrameworkElement {
                 c.PushTransform(new TranslateTransform(205+i*14,88-42*u+i*14));
                 c.PushTransform(new ScaleTransform(.75+u*.45,.75+u*.45));
                 c.DrawGeometry(Brushes.HotPink,new Pen(Brushes.White,1.2),Heart);
+                c.Pop();c.Pop();c.Pop();
+            }
+        }
+        if(drawn&&Mode==Pose.Cheer&&Cel==6){
+            for(int j=0;j<2;j++){
+                double u=((Double.IsNaN(age)?t:age)-.36-.29*j)/.58;
+                if(u<0)continue;
+                u-=Math.Floor(u);
+                double k=Math.Sin(Math.PI*u)*Math.Min(1,remaining*2);
+                c.PushOpacity(k);
+                c.PushTransform(new TranslateTransform(j==0?55-15*u:202+15*u,126-56*u));
+                c.PushTransform(new ScaleTransform(1.38*k,1.38*k));
+                c.DrawGeometry(j==0?Brushes.Gold:Brushes.DeepSkyBlue,new Pen(Brushes.White,1.5),Glint);
                 c.Pop();c.Pop();c.Pop();
             }
         }

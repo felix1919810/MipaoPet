@@ -9,7 +9,7 @@ namespace Mipao {
 // Evaluate the inverse deformation at cage nodes; interpolate texture coordinates
 // between adjacent nodes. A common warp keeps the outline continuous at joints.
 internal sealed class Rig {
-    internal double TouchAt=-10;
+    internal double TouchAt=-10,ExpressionAt;
     internal double Pull,LandAt=-10;
     internal int TouchZone=-1;
     internal static double Impulse(double elapsed){
@@ -23,7 +23,7 @@ internal sealed class Rig {
     readonly WriteableBitmap image=new WriteableBitmap(Size,Size,96,96,PixelFormats.Pbgra32,null);
     static readonly uint[][] atlas=new uint[13][];
     static uint[] Original(Pose p){
-        int index=p==Pose.Lift?0:(int)p;
+        int index=p==Pose.Lift?0:p==Pose.Cheer?(int)Pose.Hug:(int)p;
         if(atlas[index]==null){
             var source=new FormatConvertedBitmap(Whale.Frame(p),PixelFormats.Pbgra32,null,0);
             if(source.PixelWidth!=Size||source.PixelHeight!=Size)throw new InvalidOperationException("Rig atlas size");
@@ -106,7 +106,9 @@ internal sealed class Rig {
             Eye(raw,207,181,-.33,lx,ly,blink,false);Eye(raw,279,157,-.33,lx,ly,blink,true);
         }else{
             Eye(raw,219,206,-.27,lx,ly,blink,false);
-            double wink=expression=="wink"&&t%1.6<.73?1:blink;
+            // A wink starts on the cue, not at a multiple of global uptime.
+            double elapsed=t-ExpressionAt;
+            double wink=expression=="wink"?Math.Max(blink,Ramp(.02,.12,elapsed)*(1-Ramp(.50,.68,elapsed))):blink;
             Eye(raw,289,186,-.27,lx,ly,wink,true);
             if(expression=="blush"){
                 Flush(214,231);Flush(300,207);
@@ -278,17 +280,27 @@ internal sealed class Rig {
             }
         }
     }
-    internal BitmapSource RenderCel(uint[] pixels,Pose p,double t,double tailSpeed,double gaze,double age,double left,double mouth){
+    internal BitmapSource RenderCel(uint[] pixels,Pose p,double t,double tailSpeed,double gaze,double age,double left,double mouth,double lean=0){
         // The new drawings have different registration than the old rig. Never warp
         // the eyes/chopsticks with its old masks. Only add secondary movement.
         bool wall=p==Pose.Hide;
         double wave=Math.Sin(3.35*t*tailSpeed),swing=Math.Sin(2.45*t-.4);
         double breath=Math.Sin(t*3.1);
-        bool arms=p==Pose.Hug||p==Pose.Love;
+        bool cheer=p==Pose.Cheer;
+        bool arms=p==Pose.Hug||p==Pose.Love||cheer;
         double hold=Ramp(.25,.65,age)*Ramp(.08,.53,left);
         double reach=hold*(.58+.42*Math.Cos((age-.76)*5.1));
         double tilt=hold*.052*Math.Sin(3.1*age-.8);
         double nod=Impulse(t-TouchAt)*11;
+        double chew=p==Pose.Lunch?Reels.Chew(age,left):0;
+        double phase=(age-.36)*2*Math.PI/.58;
+        double pump=cheer?hold*Math.Sin(phase):0;
+        double bounce=cheer?hold*Math.Sin(2*phase-.75):0;
+        if(cheer){
+            tilt=hold*.061*Math.Sin(phase-.58);
+            nod+=bounce*5.4;
+            wave+=hold*.67*Math.Sin(phase-1.2);
+        }
         double lag=Math.Sin(3.35*t*tailSpeed-.78);
         for(int row=0;row<Nodes;row++)for(int col=0;col<Nodes;col++){
             double x=col*Cell,y=row*Cell;
@@ -305,7 +317,15 @@ internal sealed class Rig {
                 double head=(1-Ramp(209,274,y))*Ramp(0,32,y);
                 dx-=(y-225)*tilt*head;
                 dy+=((x-253)*tilt+nod)*head;
-                if(p==Pose.Hug){
+                if(cheer){
+                    // Alternating fists, each with a separate forearm. The
+                    // shoulders follow the beat, but the skirt and shoes stay put.
+                    double a=Patch(x,y,205,281,53,58),b=Patch(x,y,314,281,53,58);
+                    dy+=18*pump*(b-a)+(bounce*3-hold*4)*(a+b);
+                    dx+=(4*hold+3*pump)*(b-a);
+                    dy+=bounce*3*Patch(x,y,256,322,117,63);
+                    dx+=hold*6*Math.Sin(phase-.84)*hair;
+                }else if(p==Pose.Hug){
                     double hand=Patch(x,y,101,276,83,65)-Patch(x,y,404,276,83,65);
                     dx-=hand*reach*9;
                     dy-=Math.Abs(hand)*reach*11;
@@ -313,9 +333,19 @@ internal sealed class Rig {
                 if(mouth>=0)dy+=(y-222)*(mouth-.5)*.47*Patch(x,y,255,222,42,39);
             }else if(wall){
                 dy+=lockHand*chest*(nod+2*gaze);
+                // Follow the head registration, not the fingertips on the wall.
+                double head=(1-Ramp(208,355,y))*(1-Ramp(387,461,x))*(1-Ramp(198,257,y)*Ramp(337,397,x));
+                dx+=lean*head;
+                dy+=lean*.12*head;
             }else{
                 // Loose curls follow the bite without bending the chopsticks.
                 dx+=Patch(x,y,378,284,52,121)*lag*5;
+                if(chew!=0){
+                    double jaw=Patch(x,y,258,235,92,35);
+                    dy+=4.2*chew*jaw;
+                    dx+=(x-258)*.063*chew*jaw;
+                    dy+=1.9*chew*Patch(x,y,252,155,135,95);
+                }
             }
             dy+=tail*lag*4*Ramp(250,385,y);
             if(y>=454)dx=dy=0;

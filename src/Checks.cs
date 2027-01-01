@@ -116,8 +116,23 @@ internal static class Checks {
             int end=Reels.Index(Pose.Lunch,length-.025,.025,100);
             Expect(start==0&&end==11,"complete meal "+length);
         }
+        Expect(Reels.Index(Pose.Cheer,0,3.6,100)==0&&Reels.Index(Pose.Cheer,1,2.6,100)==6&&
+               Reels.Index(Pose.Cheer,3.55,.05,100)==0,"cheer raise and release");
+        var fists=player.Get(Pose.Cheer,6);
+        var body=new Rig();
+        var leftBeat=Pixels(body.RenderCel(fists,Pose.Cheer,1,1,0,1.085,2,-1));
+        var rightBeat=Pixels(body.RenderCel(fists,Pose.Cheer,1,1,0,1.375,2,-1));
+        Expect(Delta(leftBeat,rightBeat,165,255,68,63,10)>110&&Delta(leftBeat,rightBeat,292,255,65,63,10)>110,"cheer arms move");
+        Expect(Delta(leftBeat,rightBeat,160,454,190,51,0)==0,"cheer grounded");
+        Expect(Reels.Chew(.45,Double.PositiveInfinity)==0&&Reels.Chew(1.18,Double.PositiveInfinity)>.3&&
+            Reels.Chew(1.38,Double.PositiveInfinity)<-.8,"chew only after bite");
+        double before=414+Reels.PeekShift(.114,-1),after=376+Reels.PeekShift(.116,-1);
+        Expect(Math.Abs(after-before)<10&&Reels.PeekShift(.8,-1)==0,"peek across drawing boundary");
+        wave.Play(Pose.Cheer,1,1,2.6);Expect(wave.Cel==6,"cheer active");
+        wave.Advance(Pose.Lift,1.2,0,3.6,12);Expect(wave.Cel==-1,"interrupt cheer");
+        Expect(Reaction.Read("{\"reply\":\"好\",\"action\":\"cheer\"}").Action==Pose.Cheer,"online cheer");
         var studio=new Studio();
-        try{for(int j=0;j<5;j++)studio.Choose(j);}finally{studio.Close();}
+        try{for(int j=0;j<6;j++)studio.Choose(j);}finally{studio.Close();}
     }
     static void DesktopTests(){
         Expect(DeskPlan.Parse("关闭微信").Kind=="close_wechat"&&DeskPlan.Parse("麻烦你把微信给我关一下").Kind=="close_wechat","wechat");
