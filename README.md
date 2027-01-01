@@ -6,6 +6,13 @@
 
 ![害羞、抱抱和转圈](docs/moods.png)
 
+## v1.10.0 安静待机与自定义性格
+
+「设置 → 陪伴」默认安静待机，保留眨眼和视线跟随。普通站姿下口型按短语缓慢开合，可独立关闭。降低加油频率，贴边、抱抱和比心不再反复切帧。
+
+「设置 → 性格」支持温柔治愈、俏皮傲娇、冷静简洁和 480 字自定义。本机加密保存，随在线聊天、截图问答和主动对话发送给 DeepSeek，不传给 DSH 或区域陪看。离线仅模板问候和安慰有变化。恢复默认不清空记忆。
+「在线试聊」只发送昵称、草稿和固定示例，不附加记忆、截图或聊天记录，不执行操作，可能计费。
+
 ## v1.9.1 动画与读写
 
 输入「给我加油」或右键选择同名动作，米泡会交替挥动拳头。放映室增加加油预览；调整贴边探头的过渡、吃饭咀嚼和眨眼时机。保留 v1.9.0 的 DSH 读写工作区。
@@ -64,7 +71,7 @@ DSH 是独立可选入口。设置 → 连接 → DSH → **选文件**，可指
 
 **离线升级**：设置 → 更新 → 导入 ZIP。仅支持从 v1.6.0 起包含签名清单的官方发行包，导入只验证并使用根目录安装程序，不解压或执行包内其他文件。旧版首次可先退出，解压官方包并运行安装程序覆盖安装。
 
-**桌面能聊天，命令行却报缺少凭据？** 在「DSH 读写」勾选「使用 DSH 已保存的凭据」再发送。按 [DSH 的 headless 凭据说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.zh.md#credentials)，米泡仅在手动确认后通过 `--patch` 临时启用三个认证组件，DSH 自行解析已保存凭据（优先于环境）。临时 YAML 只含开关，任务结束后清理，不编辑 DSH 的配置，不读取 DSH 的密钥或传递米泡保存的 Key。切换出任务模式、更改入口或重启米泡后恢复未勾选。未勾选保持原 CLI 配置；失败不自动重试。
+**DSH 凭据**：「DSH 读写」默认勾选「使用 DSH 已保存的凭据」。按 [DSH 的 headless 凭据说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.zh.md#credentials)，米泡仅在手动确认后通过 `--patch` 临时启用三个认证组件，DSH 自行解析已保存凭据（优先于环境）。临时 YAML 只含开关，任务结束后清理，不编辑 DSH 的配置，不读取 DSH 的密钥或传递米泡保存的 Key。切换模式或入口保留本次选择，重启后默认勾选。未勾选保持原 CLI 配置；失败不自动重试。
 
 ## 构建及自测
 
@@ -81,7 +88,7 @@ DSH 是独立可选入口。设置 → 连接 → DSH → **选文件**，可指
 
 1. 修改 src/Main.cs 中 AssemblyVersion（例 1.9.1.0），同步说明，提交并推送 main。
 2. 在初次签名的 Windows 用户和机器上，依次运行 `powershell.exe -NoProfile -File build.ps1` 和 `powershell.exe -NoProfile -File tools\Sign.ps1`。不要再次初始化密钥。
-3. 打开 [新建 Release](https://github.com/felix1919810/MipaoPet/releases/new)，使用匹配的标签 v1.9.1，上传同一次构建的 Mipao-Setup.exe、Mipao-Setup.exe.sig、Mipao-update.txt、Mipao-zip.txt 和 Mipao-Windows.zip，设为最新正式版。不要复用旧标签或覆盖既有资产。
+3. 打开 [新建 Release](https://github.com/felix1919810/MipaoPet/releases/new)，使用匹配的标签 v1.10.0，上传同一次构建的 Mipao-Setup.exe、Mipao-Setup.exe.sig、Mipao-update.txt、Mipao-zip.txt 和 Mipao-Windows.zip，设为最新正式版。不要复用旧标签或覆盖既有资产。
 4. 发布后执行安装程序的 --probe-release 检查，退出码 0 表示客户端读取到了匹配版本并验证了公开安装包签名。再分别使用 `--probe-release mirror1`、`--probe-release mirror2` 和 `--probe-release auto` 检查线路。用 `--probe-zip direct` 或 `--probe-zip mirror1`、`--probe-zip mirror2` 单独检查 ZIP。上述命令均不安装。
 5. 可用 `powershell.exe -NoProfile -File tools\Test-Upgrade.ps1 -Previous 旧版安装包路径` 检查拒绝篡改和替换旧文件。签名后运行 `powershell.exe -NoProfile -File tools\Test-UpdateNetwork.ps1` 模拟 HTTP 403、HTML、超时和篡改。
 

@@ -181,7 +181,7 @@ internal sealed partial class Chat : Window {
             }else if(source=="text")path=box.Text;
             else if(source!="auto")return;
             if(path!=null)box.Text=path;
-            Dsh.SelectPath(path);Get<CheckBox>("DshLogin").IsChecked=false;box.Clear();CliState();
+            Dsh.SelectPath(path);box.Clear();CliState();
         }catch(ApplicationException e){Note(e.Message);}
         catch{Note("未能更新 DSH 设置，请检查路径和目录权限。");}
     }
@@ -232,7 +232,6 @@ internal sealed partial class Chat : Window {
         if(mode!=m){DropPlan();CancelPrompt();DropOffer();memory.Clear();if(m!=1)Attach(null);}
         mode=m;
         Visible("DshLogin",m==2);
-        if(m!=2)Get<CheckBox>("DshLogin").IsChecked=false;
         string[] names={"Offline","Online","Agent"};
         for(int i=0;i<3;i++){
             var b=Get<Button>(names[i]);b.Background=ColorOf(i==m?"#345FD2":"#00FFFFFF");b.Foreground=i==m?Brushes.White:ColorOf("#345798");
@@ -244,7 +243,7 @@ internal sealed partial class Chat : Window {
         if(m==1&&!Home.Valid(Home.Key()))Add("在线聊天需要 API Key，点右上角齿轮就能设置哦。",false);
         if(m==2){
             WorkspaceState();
-            if(folder==null)Add("选好目录，我就能读文件、写文档和改代码啦。目录会保留到退出米泡，每次发送前请核对。用桌面版登录的话，勾选下方的已保存凭据。",false);
+            if(folder==null)Add("选好目录，我就能读文件、写文档和改代码啦。每次执行前我会和你核对目录。默认沿用 DSH 已保存的凭据，需要原命令行配置时可取消勾选。",false);
         }
     }
     internal void Add(string text,bool mine){

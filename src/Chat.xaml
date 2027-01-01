@@ -99,7 +99,7 @@
       <TextBlock Name="FolderName" Margin="1,6,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="#355693"/>
      </StackPanel>
     </Border>
-    <CheckBox Name="DshLogin" Content="使用 DSH 已保存的凭据" Visibility="Collapsed" IsChecked="False"
+    <CheckBox Name="DshLogin" Content="使用 DSH 已保存的凭据" Visibility="Collapsed" IsChecked="True"
      Margin="2,2,0,9" Foreground="#345798" FontSize="13" ToolTip="只对确认的任务启用。由 DSH 自己读取账号或密钥，不使用米泡保存的 Key。"/>
     <StackPanel Name="Shortcuts" Orientation="Horizontal" Margin="0,0,0,10">
     <Button Name="Hug" Content="♡ 贴贴" Background="#FFE8F1" Foreground="#B94E7A"/>
@@ -140,6 +140,7 @@
   <DockPanel Name="Preferences" Grid.Row="1" Visibility="Collapsed" Margin="14,12,14,12">
    <UniformGrid DockPanel.Dock="Top" Rows="1" Margin="0,0,0,10">
     <Button Name="GoHome" Content="陪伴" Margin="2,0"/>
+    <Button Name="GoPersona" Content="性格" Margin="2,0"/>
     <Button Name="GoConnect" Content="连接" Margin="2,0"/>
     <Button Name="GoUsage" Content="用量" ToolTip="查看估算消费并向 DeepSeek 查询账户余额" Margin="2,0"/>
     <Button Name="GoDiary" Content="记忆" Margin="2,0"/>
@@ -149,6 +150,31 @@
    <Border Background="White" CornerRadius="16" Padding="12,8">
    <ScrollViewer Name="PrefScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
    <StackPanel Margin="0,0,4,8">
+    <StackPanel Name="PagePersona" Visibility="Collapsed">
+     <TextBlock Text="鲸鱼娘的性格" FontWeight="SemiBold" FontSize="15" Margin="0,8,0,6"/>
+     <UniformGrid Rows="1" Margin="0,2,0,10">
+      <Button Name="ToneSoft" Content="温柔治愈" Padding="4,6" Margin="0,0,4,0"/>
+      <Button Name="TonePlay" Content="俏皮傲娇" Padding="4,6" Margin="2,0"/>
+      <Button Name="ToneCalm" Content="冷静简洁" Padding="4,6" Margin="4,0,0,0"/>
+     </UniformGrid>
+     <DockPanel Margin="0,0,0,5">
+      <TextBlock DockPanel.Dock="Right" Name="StyleCount" Foreground="#516588" FontSize="12"/>
+      <TextBlock Text="自定义 · 选模板后也能改写" FontSize="13"/>
+     </DockPanel>
+     <TextBox Name="StyleDraft" MaxLength="480" Height="100" Padding="8" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" BorderBrush="#CCD9F6" FontSize="13"/>
+     <StackPanel Orientation="Horizontal" Margin="0,10,0,8">
+      <Button Name="StyleSave" Content="保存性格" Foreground="White" Background="#4168E6"/>
+      <Button Name="StyleReset" Content="恢复默认" Margin="7,0"/>
+      <Button Name="StyleTry" Content="在线试聊" Background="#E0F6F2" Foreground="#136B64"/>
+     </StackPanel>
+     <Border Background="#F0F5FF" CornerRadius="12" Padding="10">
+      <StackPanel>
+       <TextBlock Text="试聊 · 今天好累，终于忙完了。" Foreground="#47619A" FontSize="12"/>
+       <TextBlock Name="StyleInfo" Margin="0,5,0,0" LineHeight="19" Text="试聊只发送昵称、草稿和这句示例，可能计费，不写入记忆。"/>
+      </StackPanel>
+     </Border>
+     <TextBlock Margin="0,8,0,4" LineHeight="18" Foreground="#516588" Text="本机加密保存。性格随在线聊天、截图问答和主动对话发给 DeepSeek，不传给 DSH。离线仅支持模板问候和安慰。请勿填写密钥或隐私。"/>
+    </StackPanel>
     <StackPanel Name="PageUsage" Visibility="Collapsed">
      <Border Background="#ECF2FF" CornerRadius="16" Padding="13,10" Margin="0,4,0,9">
       <StackPanel>
@@ -251,6 +277,9 @@
     <TextBlock Text="8–23 时，每天最多 3 次，间隔至少 60 分钟。不自动截图。" Foreground="#516588" Margin="0,5,0,10" LineHeight="19"/>
     </StackPanel>
     <StackPanel Name="PageExtras">
+    <TextBlock Text="动作与口型" FontWeight="SemiBold" FontSize="14" Margin="0,12,0,7"/>
+    <CheckBox Name="Still" Content="安静待机 · 只眨眼和跟随视线" Margin="0,0,0,8"/>
+    <CheckBox Name="Lips" Content="说话时轻轻动嘴" Margin="0,0,0,4"/>
     <Border Background="#EFF6FF" Padding="12,10" Margin="0,10,0,4" CornerRadius="15">
      <StackPanel>
       <DockPanel>

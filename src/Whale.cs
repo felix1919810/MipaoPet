@@ -46,6 +46,7 @@ public sealed class Whale : FrameworkElement {
     internal void Express(string face,double now){Expression=face;body.ExpressionAt=now;frame=null;}
     public Whale(){ RenderOptions.SetBitmapScalingMode(this,BitmapScalingMode.HighQuality); }
     readonly Rig body=new Rig();
+    internal bool Still {get{return body.Still;}set{body.Still=value;}}
     readonly Reels.Player player=new Reels.Player();
     double age=Double.NaN,remaining=Double.PositiveInfinity,tap=-20;
     double lastX,lastStep=-10,entered;
@@ -71,19 +72,27 @@ public sealed class Whale : FrameworkElement {
     internal void Touch(int zone,double now){body.TouchZone=zone;body.TouchAt=now;frame=null;}
     double gazeX,gazeY;
     public void Look(double x,double y,double dt){
-        double strength=1-Math.Exp(-Math.Min(.2,Math.Max(0,dt))*10);
-        gazeX+=(Math.Tanh(x)-gazeX)*strength;
-        gazeY+=(Math.Tanh(y)-gazeY)*strength;
+        double strength=1-Math.Exp(-Math.Min(.2,Math.Max(0,dt))*6);
+        double ax=Math.Tanh(x)-gazeX,ay=Math.Tanh(y)-gazeY;
+        if(Math.Abs(ax)>.018)gazeX+=ax*strength;
+        if(Math.Abs(ay)>.018)gazeY+=ay*strength;
     }
     double renderedTime=double.NaN;
     Pose renderedMode;
     bool renderedFlip;
+    bool resting;
+    double restX,restY;
     BitmapSource frame;
     bool drawn;
     protected override void OnRender(DrawingContext c) {
         double n=ActualWidth,t=Time;
         bool sleep=Mode==Pose.Sleep,peek=Mode==Pose.Hide,eat=Mode==Pose.Lunch;
-        if(frame==null||renderedTime!=t||renderedMode!=Mode||renderedFlip!=Flip){
+        // Reuse the last neutral frame until a blink, glance or action begins.
+        bool quiet=Still&&Mode==Pose.Float&&Expression=="normal"&&Mouth<=0&&
+            t-body.TouchAt>1&&t-body.LandAt>1&&Rig.Blink(t)==0;
+        bool reuse=resting&&quiet&&restX==gazeX&&restY==gazeY;
+        if(frame==null||(!reuse&&renderedTime!=t)||renderedMode!=Mode||renderedFlip!=Flip){
+            resting=quiet;restX=gazeX;restY=gazeY;
             var pixels=player.Get(Mode,Cel);
             drawn=pixels!=null;
             double elapsed=Double.IsNaN(age)?t:age;
@@ -111,7 +120,7 @@ public sealed class Whale : FrameworkElement {
         }
         if(drawn&&Mode==Pose.Cheer&&Cel==6){
             for(int j=0;j<2;j++){
-                double u=((Double.IsNaN(age)?t:age)-.36-.29*j)/.58;
+                double u=((Double.IsNaN(age)?t:age)-.36-Rig.CheerPeriod*.5*j)/Rig.CheerPeriod;
                 if(u<0)continue;
                 u-=Math.Floor(u);
                 double k=Math.Sin(Math.PI*u)*Math.Min(1,remaining*2);

@@ -62,7 +62,7 @@ internal sealed partial class Chat {
     string folder;
     CancellationTokenSource viewing;
     void FeatureControls(){
-        foreach(string id in new[]{"Home","Connect","Usage","Diary","Update"}){
+        foreach(string id in new[]{"Home","Persona","Connect","Usage","Diary","Update"}){
             string chosen=id;Click("Go"+chosen,()=>Page(chosen));
         }
         Click("PickFolder",()=>PickWorkspace());
@@ -72,7 +72,7 @@ internal sealed partial class Chat {
         IsVisibleChanged+=delegate{if(!IsVisible)EndWatch();};
     }
     void Page(string selected){
-        foreach(string id in new[]{"Home","Connect","Usage","Diary","Update"}){
+        foreach(string id in new[]{"Home","Persona","Connect","Usage","Diary","Update"}){
             bool on=id==selected;
             Visible("Page"+id,on);
             var b=Get<Button>("Go"+id);b.Background=ColorOf(on?"#4168E6":"#E6EEFF");b.Foreground=on?Brushes.White:ColorOf("#345798");
@@ -130,7 +130,7 @@ internal sealed partial class Chat {
         try{
             await cli.TestReadWrite(c.Token);
             ok=true;
-            result="✓ 已核对 DSH 读取、修改和新建的文件内容。任务时请勾选已保存凭据。";
+            result="✓ 已核对 DSH 读取、修改和新建的文件内容。读写任务默认使用 DSH 已保存的凭据。";
         }catch(ApplicationException e){result=e.Message;}
         catch(Exception){result="任务未完成，请核对 DSH 入口与当前模型。";}
         finally{cancel=null;c.Dispose();}

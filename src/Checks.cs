@@ -37,7 +37,14 @@ internal static class Checks {
     }
     static void Motion(){
         var rig=new Rig();
-        Expect(Rig.Blink(1.36)==1&&Rig.Blink(1.52)==0&&Rig.Blink(4.25)==1,"blink timing");
+        Expect(Rig.Blink(1.36)==1&&Rig.Blink(1.58)==0&&Rig.Blink(4.25)==0&&Rig.Blink(5.72)==1,"single blinks");
+        var quiet=new Rig{Still=true};
+        byte[] resting=Pixels(quiet.Render(Pose.Float,.01,0,0));
+        foreach(double t in new[]{.32,.98,2.73,4.2,7.35,10.1,13.4}){
+            Expect(Delta(resting,Pixels(quiet.Render(Pose.Float,t,0,0)),0,0,512,512,0)==0,"quiet frame "+t);
+            Expect(Delta(resting,Pixels(quiet.Render(Pose.Float,t,1,1)),0,249,512,263,0)==0,"no body tracking");
+        }
+        Expect(Delta(resting,Pixels(quiet.Render(Pose.Float,.3,0,0,1,0)),0,0,512,512,0)==0,"no snap when speech ends");
         byte[] a=Pixels(rig.Render(Pose.Float,.05,0,0)), b=Pixels(rig.Render(Pose.Float,.8,0,0));
         Expect(Delta(a,b,210,419,94,35,0)==0,"fixed shoes");
         Expect(Delta(a,b,370,275,111,148,24)>120,"tail");
@@ -50,7 +57,12 @@ internal static class Checks {
         var shut=Pixels(rig.Render(Pose.Float,.4,0,0,1,0));
         var open=Pixels(rig.Render(Pose.Float,.4,0,0,1,1));
         Expect(Delta(shut,open,233,195,60,60,6)>12&&Delta(shut,open,0,270,512,240,0)==0,"speech confined to mouth");
-        Expect(Pet.MouthAt("喵，",.071)>.5&&Pet.MouthAt("喵，",.2)==0&&Pet.MouthAt("喵，",1)<0,"syllable and pause");
+        Expect(Pet.MouthAt("喵，",.19)>.5&&Pet.MouthAt("喵，",.46)==0&&Pet.MouthAt("喵，",1)<0,"syllable and pause");
+        double lastOpen=0;
+        for(int i=0;i<160;i++){
+            double amount=Math.Max(0,Pet.MouthAt("你好，好久不见啦！今天也要好好吃饭，认真休息，明天再一起出发。",i*.033));
+            Expect(amount<.74&&Math.Abs(lastOpen-amount)<.16,"smooth lips");lastOpen=amount;
+        }
         var neutral=Pixels(rig.Render(Pose.Float,.4,0,0));
         var blush=Pixels(rig.Render(Pose.Float,.4,0,0,1,-1,"blush"));
         var wink=Pixels(rig.Render(Pose.Float,.4,0,0,1,-1,"wink"));
@@ -120,8 +132,16 @@ internal static class Checks {
                Reels.Index(Pose.Cheer,3.55,.05,100)==0,"cheer raise and release");
         var fists=player.Get(Pose.Cheer,6);
         var body=new Rig();
-        var leftBeat=Pixels(body.RenderCel(fists,Pose.Cheer,1,1,0,1.085,2,-1));
-        var rightBeat=Pixels(body.RenderCel(fists,Pose.Cheer,1,1,0,1.375,2,-1));
+        var leftBeat=Pixels(body.RenderCel(fists,Pose.Cheer,1,1,0,.70,2,-1));
+        var rightBeat=Pixels(body.RenderCel(fists,Pose.Cheer,1,1,0,1.38,2,-1));
+        var wall=player.Get(Pose.Hide,6);
+        var still=new Rig{Still=true};
+        var wallA=Pixels(still.RenderCel(wall,Pose.Hide,2,1,1,2,100,0));
+        var wallB=Pixels(still.RenderCel(wall,Pose.Hide,8,1,-1,8,100,1));
+        Expect(Delta(wallA,wallB,0,0,512,512,0)==0,"docked quiet");
+        for(int j=15;j<=100;j++){
+            Expect(Reels.Index(Pose.Hide,j*.1,100,100)==6&&Reels.Index(Pose.Hug,j*.1,100,100)==5&&Reels.Index(Pose.Love,j*.1,100,100)==9,"stable holds");
+        }
         Expect(Delta(leftBeat,rightBeat,165,255,68,63,10)>110&&Delta(leftBeat,rightBeat,292,255,65,63,10)>110,"cheer arms move");
         Expect(Delta(leftBeat,rightBeat,160,454,190,51,0)==0,"cheer grounded");
         Expect(Reels.Chew(.45,Double.PositiveInfinity)==0&&Reels.Chew(1.18,Double.PositiveInfinity)>.3&&
@@ -503,8 +523,10 @@ internal static class Checks {
         Expect(Rig.Impulse(-1)==0&&Rig.Impulse(.1)>.25&&Rig.Impulse(1.3)==0,"touch recovery");
         Expect(Brain.Offline("到家了").Contains("尾巴"),"offline home");
         press("Online");Expect(((Button)root.FindName("Watch")).Visibility==Visibility.Visible,"online watch control");
-        Expect(auth.Visibility==Visibility.Collapsed&&auth.IsChecked==false,"auth hidden by default");
-        press("Agent");Expect(auth.Visibility==Visibility.Visible&&auth.IsChecked==false,"explicit opt in");
+        Expect(auth.Visibility==Visibility.Collapsed&&auth.IsChecked==true,"saved credentials hidden outside dsh");
+        press("Agent");Expect(auth.Visibility==Visibility.Visible&&auth.IsChecked==true,"saved credentials default");
+        auth.IsChecked=false;
+        press("Online");press("Agent");Expect(auth.IsChecked==false,"retain cli override");
         var openFolder=(Button)root.FindName("OpenWorkspace");
         Expect(root.FindName("AllowWrite")==null&&!openFolder.IsEnabled&&((Button)root.FindName("Watch")).Visibility==Visibility.Collapsed,"no write before folder");
         chat.SelectWorkspace(Path.GetTempPath());
@@ -518,7 +540,7 @@ internal static class Checks {
         press("NoPlan");Expect(desk.Visibility==Visibility.Collapsed,"cancel without side effect");
         input.Text="打开浏览器";press("Send");press("Offline");
         Expect(desk.Visibility==Visibility.Collapsed,"switch drops plan");
-        Expect(auth.Visibility==Visibility.Collapsed&&auth.IsChecked==false,"switch clears DSH opt in");
+        Expect(auth.Visibility==Visibility.Collapsed&&auth.IsChecked==true,"retain saved credentials after switch");
         input.Text="把音量调到30%";press("Send");input.Text="不要";
         Expect(desk.Visibility==Visibility.Collapsed,"editing drops old plan");
         input.Clear();press("Clean");
@@ -548,6 +570,26 @@ internal static class Checks {
             routes.SelectedIndex=3;
             Diary.Load(record);Expect(Diary.Current.UpdateRoute==3,"saved mirror");
             routes.SelectedIndex=0;
+            press("GoPersona");
+            Expect(((FrameworkElement)root.FindName("PagePersona")).Visibility==Visibility.Visible,"style page");
+            var draft=(TextBox)root.FindName("StyleDraft");
+            press("ToneCalm");Expect(draft.Text==Brain.CalmStyle&&Diary.Current.Tone==Brain.DefaultStyle,"style draft isolated");
+            press("StyleSave");Diary.Load(record);
+            Expect(Brain.Offline("你好")=="我在。"&&Brain.Offline("累").StartsWith("辛苦了"),"local preset");
+            Diary.Current.Notes="测试记忆甲";
+            draft.Text="用海盐味的比喻，少反问。";press("StyleSave");Diary.Load(record);
+            string prompt=Brain.Payload(new Round[0],"好",null);
+            Expect(prompt.Contains("海盐味")&&prompt.Contains("测试记忆甲")&&!Brain.Persona.Contains("海盐味"),"custom voice in profile only");
+            string trial=Brain.Preview("短句和蓝莓");
+            Expect(trial.Contains("短句和蓝莓")&&!trial.Contains("测试记忆甲")&&!trial.Contains("海盐味")&&!trial.Contains("close_wechat"),"preview isolation");
+            Expect(!ViewSession.Request(new byte[]{1}).Contains("海盐味"),"no personality leak to watch");
+            press("StyleReset");Diary.Load(record);
+            Expect(Diary.Current.Tone==Brain.DefaultStyle&&Diary.Current.Notes=="测试记忆甲","restore without erasing diary");
+            var lips=(CheckBox)root.FindName("Lips");
+            Expect(lips.IsChecked==true&&((CheckBox)root.FindName("Still")).IsChecked==true,"quiet default");
+            lips.IsChecked=false;lips.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Diary.Load(record);
+            Expect(!Diary.Current.Lips,"saved lips");lips.IsChecked=true;
+            press("GoHome");
             File.Delete(record);Diary.Load(record);
             Action<string> click=id=>((Button)root.FindName(id)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var card=(Border)root.FindName("Proposal");

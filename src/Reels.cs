@@ -28,15 +28,14 @@ internal static class Reels {
         }
     }
     // Raised arms, open palms and the clasp are separate drawings, not a dissolve.
-    static readonly Track Embrace=new Track(0,100,1,130,2,100,3,105,4,160,5,420,4,125,5,320,4,150);
-    static readonly Track Heart=new Track(0,90,1,140,2,120,6,120,7,115,8,180,9,420,10,195,9,220,8,160);
+    static readonly Track Embrace=new Track(0,100,1,130,2,100,3,105,4,160,5,420);
+    static readonly Track Heart=new Track(0,90,1,140,2,120,6,120,7,115,8,180,9,420);
     static readonly Track ArmsDown=new Track(4,75,3,85,2,95,1,105,0,100);
     static readonly Track HeartDown=new Track(8,90,7,85,6,95,11,145,0,95);
     static readonly Track CheerUp=new Track(0,135,1,145,6,120);
     static readonly Track CheerDown=new Track(6,95,1,125,11,105,0,130);
     static readonly Track Bite=new Track(0,190,1,165,2,250,3,135,4,125,5,120,6,155,7,140,8,175,7,105,8,165,9,200,10,270,11,225);
     static readonly Track Arrive=new Track(0,115,1,110,2,120,3,145,4,210,5,180,6,350);
-    static readonly Track Watch=new Track(6,1300,7,145,6,640,4,370,3,520,4,310,6,1250,9,420,6,650);
     static readonly Track Duck=new Track(7,130,8,210,9,130,10,105,11,355,1,105,2,110,3,130,4,110,6,200);
     // Relative forehead registration in the 512px peek cells. Anticipate the
     // next drawing by 48ms and finish the motion after its cut, without fading.
@@ -67,7 +66,7 @@ internal static class Reels {
         long t=(long)(Math.Max(0,seconds)*1000+.001);
         if(pose==Pose.Hide){
             if(sinceTap>=0&&sinceTap*1000<Duck.Length)return Duck.At((long)(sinceTap*1000));
-            return t<Arrive.Length?Arrive.At(t):Watch.At((t-Arrive.Length)%Watch.Length);
+            return Arrive.At(t);
         }
         if(pose==Pose.Lunch)return Bite.At(MealTime(seconds,remaining));
         if(pose==Pose.Cheer)return remaining*1000<=CheerDown.Length?
@@ -75,9 +74,7 @@ internal static class Reels {
         if(pose!=Pose.Love&&pose!=Pose.Hug)return -1;
         Track start=pose==Pose.Hug?Embrace:Heart,exit=pose==Pose.Hug?ArmsDown:HeartDown;
         if(remaining*1000<=exit.Length)return exit.At(exit.Length-(long)(Math.Max(0,remaining)*1000));
-        if(t<start.Length)return start.At(t);
-        long hold=(t-start.Length)%1720;
-        return pose==Pose.Hug?(hold<420?4:5):(hold<220?8:hold<1260?9:10);
+        return start.At(t);
     }
     sealed class Sheet {
         readonly string name;

@@ -10,11 +10,14 @@ namespace Mipao {
 // between adjacent nodes. A common warp keeps the outline continuous at joints.
 internal sealed class Rig {
     internal double TouchAt=-10,ExpressionAt;
+    internal bool Still;
+    internal const double CheerPeriod=1.36;
     internal double Pull,LandAt=-10;
     internal int TouchZone=-1;
     internal static double Impulse(double elapsed){
         if(elapsed<=0||elapsed>=1.2)return 0;
-        return Math.Sin(elapsed*14)*Math.Exp(-elapsed*3.9)*(1-elapsed/1.2);
+        double u=Math.Min(1,elapsed/.60);
+        return 4.2*u*(1-u)*(1-u)*(1-u);
     }
     const int Size=512, Cell=8, Nodes=Size/Cell+1;
     const int Fixed=256;
@@ -42,12 +45,12 @@ internal sealed class Rig {
         double u=(x-cx)/rx,v=(y-cy)/ry;
         return 1-Ramp(.07,1,u*u+v*v);
     }
-    // One asymmetric shutter and occasional double blink. Different timing from breathing.
+    // Single asymmetric blinks separated by several seconds.
     internal static double Blink(double t){
-        double p=t%12.6;
-        double start=p>=10.1?10.1:p>=6.6?6.6:p>=4.14?4.14:p>=3.78?3.78:1.25;
+        double p=t%14.6;
+        double start=p>=10.5?10.5:p>=5.6?5.6:1.25;
         double u=p-start;
-        return Ramp(0,.085,u)*(1-Ramp(.145,.27,u));
+        return Ramp(0,.105,u)*(1-Ramp(.16,.32,u));
     }
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static uint Mix(uint a,uint b,int weight){
@@ -131,9 +134,9 @@ internal sealed class Rig {
         bool snooze=p==Pose.Sleep,love=p==Pose.Love,peek=p==Pose.Hide,meal=p==Pose.Lunch,think=p==Pose.Think,lift=p==Pose.Lift;
         double air=Math.Sin((snooze?1.68:2.48)*t);
         double slow=Math.Sin(1.45*t+.3),attention=Math.Sin(2.2*t-.35);
-        double fluff=8*Math.Sin(3.65*t)+3.5*Math.Sin(6.2*t);
-        double curlsL=Math.Sin(2.55*t-.65),curlsR=Math.Sin(2.55*t-1.5);
-        double flick=Math.Sin(t*tailSpeed*(love?6.5:2.92))+.22*Math.Sin(t*5.84-.9);
+        double fluff=3*Math.Sin(1.85*t);
+        double curlsL=.52*Math.Sin(1.7*t-.65),curlsR=.52*Math.Sin(1.7*t-1.5);
+        double flick=.58*Math.Sin(t*tailSpeed*(love?3:1.66));
         double tailAngle=(snooze?.115:love?.24:.195)*flick;
         double peekOut=peek?10*slow:0;
         double push=.5-.5*Math.Cos(t*5.6);
@@ -141,14 +144,27 @@ internal sealed class Rig {
         double raise=Ramp(.12,.76,bite)*(1-Ramp(1.02,1.62,bite));
         double chew=Ramp(.96,1.38,bite)*(1-Ramp(2.18,2.44,bite))*(.5+.5*Math.Sin(17*t));
         // Mouth coordinates in the original cell, before head/cheek motion.
-        bool talking=mouth>=0&&!snooze&&!meal&&(int)p<10;
-        double mx=love?240:peek?307:think?254:p==Pose.Hug?248:p==Pose.Shy?234:p==Pose.Spin?258:261;
-        double my=love?226:peek?229:think?205:p==Pose.Hug?232:p==Pose.Shy?249:p==Pose.Spin?235:226;
+        bool talking=mouth>0&&p==Pose.Float;
+        const double mx=261,my=226;
         double headX=peek?284:think?241:love||meal?240:255;
         double headY=peek?224:think?193:meal?212:220;
-        double roll=(lift?.112*Math.Sin(5.2*t):think?.062*slow:love?.048*attention:.026*slow)+lookX*.028;
+        double roll=(lift?.036*Math.Sin(3*t):think?.018*slow:love?.035*attention:.018*slow)+lookX*.015;
         double glance=lookX*6+peekOut;
         double nod=lookY*4-2.4*air+(meal?6*raise+1.5*chew:love?-5*push:think?2.6*attention:0);
+        if(think&&Still)roll=glance=nod=fluff=curlsL=curlsR=flick=tailAngle=air=0;
+        if(p==Pose.Float){
+            // Let pupils track the pointer independently. Keep face landmarks
+            // stationary even in the optional breathing mode.
+            glance=roll=nod=attention=slow=0;
+            double cycle=t%9;
+            double wind=Still?0:Ramp(0,1.1,cycle)*(1-Ramp(2.1,3.6,cycle));
+            air=Still?0:.42*Math.Sin(t*1.2);
+            curlsL=wind*.30*Math.Sin(1.65*cycle);
+            curlsR=wind*.30*Math.Sin(1.65*cycle-.6);
+            fluff=wind*2*Math.Sin(1.65*cycle);
+            flick=wind*Math.Sin(1.72*cycle)*.48;
+            tailAngle=.11*flick;
+        }
         double press=Impulse(t-TouchAt),follow=Impulse(t-TouchAt-.085);
         if(lift){roll-=Pull*.15;curlsL-=Pull*1.8;curlsR-=Pull*1.5;tailAngle+=Pull*.29;}
         if(p==Pose.Float){
@@ -160,7 +176,7 @@ internal sealed class Rig {
         if(TouchZone==2){tailAngle+=.55*press;curlsR+=1.6*follow;}
         if(TouchZone==3){attention+=1.5*press;nod+=7*follow;}
         double heart=Math.Sin(t*4.2);
-        double skirt=Math.Sin(t*2.7-2);
+        double skirt=p==Pose.Float?air*.3:Math.Sin(t*2.7-2);
         for(int row=0;row<Nodes;row++)for(int col=0;col<Nodes;col++){
             double x=col*Cell,y=row*Cell,dx=0,dy=0;
             if(snooze){
@@ -247,8 +263,7 @@ internal sealed class Rig {
                 double px=x-dx-mx,py=y-dy-my;
                 double u=px*.97-py*.24,v=py*.97+px*.24;
                 double mask=Patch(u,v,0,0,24,20);
-                double openness=talking?Math.Min(1,mouth):.8;
-                double shape=(openness-.63)*1.12+(expression=="surprise"?.24:0);
+                double shape=(talking?Math.Min(1,mouth)*.27:0)+(expression=="surprise"?.14:0);
                 dx+=mask*(u*.11*shape+v*.24*shape);
                 dy+=mask*(v*.97*shape);
             }
@@ -284,24 +299,25 @@ internal sealed class Rig {
         // The new drawings have different registration than the old rig. Never warp
         // the eyes/chopsticks with its old masks. Only add secondary movement.
         bool wall=p==Pose.Hide;
-        double wave=Math.Sin(3.35*t*tailSpeed),swing=Math.Sin(2.45*t-.4);
-        double breath=Math.Sin(t*3.1);
+        double wave=.55*Math.Sin(1.8*t*tailSpeed),swing=.5*Math.Sin(1.55*t-.4);
+        double breath=.45*Math.Sin(t*1.4);
         bool cheer=p==Pose.Cheer;
         bool arms=p==Pose.Hug||p==Pose.Love||cheer;
         double hold=Ramp(.25,.65,age)*Ramp(.08,.53,left);
-        double reach=hold*(.58+.42*Math.Cos((age-.76)*5.1));
-        double tilt=hold*.052*Math.Sin(3.1*age-.8);
+        double reach=hold*(.5+.18*Math.Cos((age-.76)*2.3));
+        double tilt=hold*.018*Math.Sin(1.6*age-.8);
         double nod=Impulse(t-TouchAt)*11;
         double chew=p==Pose.Lunch?Reels.Chew(age,left):0;
-        double phase=(age-.36)*2*Math.PI/.58;
+        double phase=(age-.36)*2*Math.PI/CheerPeriod;
         double pump=cheer?hold*Math.Sin(phase):0;
         double bounce=cheer?hold*Math.Sin(2*phase-.75):0;
         if(cheer){
-            tilt=hold*.061*Math.Sin(phase-.58);
-            nod+=bounce*5.4;
-            wave+=hold*.67*Math.Sin(phase-1.2);
+            tilt=hold*.016*Math.Sin(phase-.58);
+            nod+=bounce*1.4;
+            wave+=hold*.25*Math.Sin(phase-1.2);
         }
-        double lag=Math.Sin(3.35*t*tailSpeed-.78);
+        double lag=.55*Math.Sin(1.8*t*tailSpeed-.78);
+        if(wall&&Still)wave=swing=breath=lag=gaze=0;
         for(int row=0;row<Nodes;row++)for(int col=0;col<Nodes;col++){
             double x=col*Cell,y=row*Cell;
             double tail=Patch(x,y,wall?133:440,wall?348:325,85,116);
@@ -321,16 +337,16 @@ internal sealed class Rig {
                     // Alternating fists, each with a separate forearm. The
                     // shoulders follow the beat, but the skirt and shoes stay put.
                     double a=Patch(x,y,205,281,53,58),b=Patch(x,y,314,281,53,58);
-                    dy+=18*pump*(b-a)+(bounce*3-hold*4)*(a+b);
-                    dx+=(4*hold+3*pump)*(b-a);
-                    dy+=bounce*3*Patch(x,y,256,322,117,63);
-                    dx+=hold*6*Math.Sin(phase-.84)*hair;
+                    dy+=11*pump*(b-a)+(bounce-hold*2)*(a+b);
+                    dx+=(2*hold+1.5*pump)*(b-a);
+                    dy+=bounce*Patch(x,y,256,322,117,63);
+                    dx+=hold*2*Math.Sin(phase-.84)*hair;
                 }else if(p==Pose.Hug){
                     double hand=Patch(x,y,101,276,83,65)-Patch(x,y,404,276,83,65);
                     dx-=hand*reach*9;
                     dy-=Math.Abs(hand)*reach*11;
                 }else dy-=reach*6*Patch(x,y,258,269,98,58);
-                if(mouth>=0)dy+=(y-222)*(mouth-.5)*.47*Patch(x,y,255,222,42,39);
+                // The drawn cels already have their own facial expressions.
             }else if(wall){
                 dy+=lockHand*chest*(nod+2*gaze);
                 // Follow the head registration, not the fingertips on the wall.

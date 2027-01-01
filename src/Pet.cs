@@ -239,12 +239,29 @@ internal sealed class Pet : Window {
         speech=line==null?"":line.Substring(0,Math.Min(60,line.Length));saidAt=Now;
     }
     internal static double MouthAt(string line,double dt){
-        if(String.IsNullOrEmpty(line)||dt<0||dt>=8)return -1;
-        foreach(char ch in line){
-            bool pause=Char.IsWhiteSpace(ch)||Char.IsPunctuation(ch);
-            double beat=pause?.21:Char.IsLetterOrDigit(ch)?.142:.109;
-            if(dt<beat)return pause?0:Math.Sin(Math.PI*dt/beat)*(.72+.07*(ch%5));
-            dt-=beat;
+        // One eased articulation per short group, not a full jaw cycle per glyph.
+        // Zero is the original drawing. Finish each group before the time limit.
+        if(String.IsNullOrEmpty(line)||dt<0||dt>=4.6)return -1;
+        double at=0;
+        for(int i=0;i<line.Length;){
+            if(!Char.IsLetterOrDigit(line[i])){
+                bool stop=Char.IsPunctuation(line[i]);
+                while(i<line.Length&&!Char.IsLetterOrDigit(line[i]))i++;
+                if(at>0)at+=stop?.29:.13;
+                if(dt<at)return 0;
+                continue;
+            }
+            int start=i;
+            while(i<line.Length&&Char.IsLetterOrDigit(line[i])&&i-start<3)i++;
+            int count=i-start;
+            double span=.32+.065*count;
+            if(at+span>4.6)break;
+            if(dt<at+span){
+                double u=(dt-at)/span;
+                double wave=Math.Sin(Math.PI*u);
+                return wave*wave*(.44+.095*count);
+            }
+            at+=span;
         }
         return -1;
     }
@@ -293,7 +310,8 @@ internal sealed class Pet : Window {
         if(state==Pose.Sleep&&girl.Mode!=Pose.Sleep&&!sleep&&!bubble.IsVisible&&!Chat.IsVisible&&Diary.Current.Nudge)
             Say("我眯一小会儿……摸摸头就醒。");
         if(now>=until){girl.Tail=1;girl.Expression="normal";}
-        girl.Mouth=Chat.Busy?-1:MouthAt(speech,now-saidAt);
+        girl.Still=Diary.Current.Still;
+        girl.Mouth=Chat.Busy||!Diary.Current.Lips||state!=Pose.Float?-1:MouthAt(speech,now-saidAt);
         bool active=drag||now<until||girl.Mouth>=0||state==Pose.Hide||state==Pose.Think||now-last<1.2;
         var interval=TimeSpan.FromMilliseconds(state==Pose.Sleep?95:active?33:50);
         if(tick.Interval!=interval)tick.Interval=interval;

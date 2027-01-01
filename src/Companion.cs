@@ -18,6 +18,9 @@ internal class Diary {
     public int Calls,UpdateRoute;
     public bool Nudge=true,Cloud=false,Top=true,Meals=true;
     public bool Balloons=true,CloudBubble=false;
+    public bool Still=true,Lips=true;
+    public string Style="";
+    internal string Tone {get{return String.IsNullOrWhiteSpace(Style)?Brain.DefaultStyle:Style;}}
     public double Side=218;
     internal static Diary Current=new Diary();
     static string PathName;
@@ -32,6 +35,7 @@ internal class Diary {
             if(d.Notes==null||d.Notes.Length>900||d.Friend==null||d.Friend.Length>12||d.Follow==null||d.Next==null||d.Next.Length>10||d.Follow.Length>60)throw new IOException();
             if(d.UpdateRoute<0||d.UpdateRoute>=Updater.Names.Length)d.UpdateRoute=0;
             if(d.Side!=158&&d.Side!=218&&d.Side!=282)d.Side=218;
+            if(d.Style==null||d.Style.Length>480)d.Style="";
             Current=d;
         }catch{PathName=null;MessageBox.Show("无法解密陪伴记录。已保留原文件，本次不再写入。");}
     }
@@ -50,7 +54,7 @@ internal class Diary {
         }catch{return false;}
     }
     internal string Context(){
-        return new JavaScriptSerializer().Serialize(new {称呼=Friend,确认过的记忆=Notes,上次心情=Mood,本地日期=DateTime.Now.ToString("yyyy-MM-dd HH:mm")});
+        return new JavaScriptSerializer().Serialize(new {角色风格=Tone,称呼=Friend,确认过的记忆=Notes,上次心情=Mood,本地日期=DateTime.Now.ToString("yyyy-MM-dd HH:mm")});
     }
     internal void Remember(string note,DateTime today){
         Notes=(Notes+"\n"+today.ToString("yyyy-MM-dd")+" "+note).Trim();
@@ -174,7 +178,59 @@ internal sealed partial class Chat {
         }
         DiaryFields();Reply("记到我的小本子上了！");
     }
+    bool StyleInput(out string draft){
+        draft=Get<TextBox>("StyleDraft").Text.Trim();
+        if(draft.Length<=480&&!Regex.IsMatch(draft,@"sk-[a-zA-Z0-9_-]{12,}|Bearer\s+\S{12,}",RegexOptions.IgnoreCase))return true;
+        Get<TextBlock>("StyleInfo").Text="请检查内容：最多 480 字，不能包含密钥。";return false;
+    }
+    void SaveStyle(bool reset){
+        var info=Get<TextBlock>("StyleInfo");
+        if(Busy){info.Text="先等这次任务完成吧。";return;}
+        string draft="";
+        if(!reset&&!StyleInput(out draft))return;
+        if(!reset&&draft==""){info.Text="写下性格描述，或点击「恢复默认」。";return;}
+        var old=Life.Style;
+        Life.Style=draft==Brain.DefaultStyle?"":draft;
+        if(!Life.Save()){Life.Style=old;info.Text="保存失败，原性格未变。";return;}
+        CancelPrompt();
+        Get<TextBox>("StyleDraft").Text=Life.Tone;
+        info.Text=reset?"已恢复默认性格，记忆不变。":"已加密保存，下次对话生效。";
+    }
+    async void TryStyle(){
+        var info=Get<TextBlock>("StyleInfo");
+        if(Busy){info.Text="等当前任务完成后再试。";return;}
+        string draft;
+        if(!StyleInput(out draft))return;
+        if(draft==""){info.Text="先选一个模板或写下性格。";return;}
+        string key=Home.Key();
+        if(!Home.Valid(key)){info.Text="请先在「连接」保存在线密钥，或直接保存性格。";return;}
+        if(MessageBox.Show(this,"发送昵称、当前性格草稿和示例句给 DeepSeek 试聊一次，可能计费。不带聊天记录、记忆或截图，不执行操作。","在线试聊",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes||Busy||pet.Quitting)return;
+        CancelPrompt();info.Text="正在试聊…";
+        cancel=new CancellationTokenSource();
+        var box=Get<TextBox>("StyleDraft");
+        box.IsReadOnly=true;
+        try{
+            var raw=await Brain.Ask(key,Brain.Preview(draft),cancel.Token);
+            info.Text=Reaction.Read(raw).Reply;
+        }catch(OperationCanceledException){info.Text="试聊已取消。";}
+        catch(Exception){info.Text="试聊未完成，检查连接后再试。草稿仍在。";}
+        finally{box.IsReadOnly=false;cancel.Dispose();cancel=null;}
+    }
     void CompanionControls(){
+        var draft=Get<TextBox>("StyleDraft");
+        draft.TextChanged+=delegate{
+            Get<TextBlock>("StyleCount").Text=draft.Text.Length+" / 480";
+            Get<TextBlock>("StyleInfo").Text=draft.Text.Trim()==Life.Tone?"当前性格 · 在线试聊可能计费。":"草稿未保存 · 试聊不会改变当前性格。";
+        };
+        draft.Text=Life.Tone;
+        Click("ToneSoft",()=>{if(!Busy)draft.Text=Brain.SoftStyle;});
+        Click("TonePlay",()=>{if(!Busy)draft.Text=Brain.PlayStyle;});
+        Click("ToneCalm",()=>{if(!Busy)draft.Text=Brain.CalmStyle;});
+        Click("StyleSave",()=>SaveStyle(false));
+        Click("StyleReset",()=>SaveStyle(true));
+        Click("StyleTry",TryStyle);
+        Get<CheckBox>("Still").IsChecked=Life.Still;
+        Get<CheckBox>("Lips").IsChecked=Life.Lips;
         Click("ConfirmNote",Confirm);
         Click("DeclineNote",DropOffer);
         Get<CheckBox>("Nudge").IsChecked=Life.Nudge;Get<CheckBox>("AutoAI").IsChecked=Life.Cloud;
@@ -185,7 +241,9 @@ internal sealed partial class Chat {
         balloons.IsChecked=online.IsEnabled=Get<Button>("TrySpeech").IsEnabled=Life.Balloons;
         online.IsChecked=Life.CloudBubble;
         Click("TrySpeech",()=>{pet.Act(Pose.Love,3);pet.Say("听得见吗？小鲸鱼在这里！",true);});
-        foreach(var id in new[]{"Top","Meals","Nudge","AutoAI","Balloons","CloudBubble"})Get<CheckBox>(id).Click+=delegate{
+        foreach(var id in new[]{"Top","Meals","Nudge","AutoAI","Balloons","CloudBubble","Still","Lips"})Get<CheckBox>(id).Click+=delegate{
+            Life.Still=Get<CheckBox>("Still").IsChecked==true;
+            Life.Lips=Get<CheckBox>("Lips").IsChecked==true;
             Life.Balloons=online.IsEnabled=Get<Button>("TrySpeech").IsEnabled=balloons.IsChecked==true;
             Life.CloudBubble=online.IsChecked==true;
             pet.Silence();
