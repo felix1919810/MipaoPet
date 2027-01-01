@@ -59,7 +59,7 @@
     <StackPanel Orientation="Horizontal">
      <Button Name="Offline" Content="陪伴" />
      <Button Name="Online" Content="在线" Margin="6,0" ToolTip="DeepSeek 多轮对话；纯文字空回复会自动重试一次，可能额外计费。"/>
-     <Button Name="Agent" Content="DSH 任务" ToolTip="单次任务，提交前确认"/>
+     <Button Name="Agent" Content="DSH 读写" ToolTip="选择工作区后，可以读取、新建和修改文件。每次发送前确认。"/>
     </StackPanel>
    </DockPanel>
    </Border>
@@ -91,11 +91,12 @@
     <Border Name="WorkspaceCard" Background="#E8EFFF" Visibility="Collapsed" CornerRadius="14" Padding="10,8" Margin="0,0,0,8">
      <StackPanel>
       <DockPanel>
-       <Button DockPanel.Dock="Right" Name="ClearFolder" Content="重置" Background="White" Padding="8,4" Margin="5,0,0,0"/>
-       <Button DockPanel.Dock="Right" Name="PickFolder" Content="选目录" Background="White" Padding="8,4"/>
-       <TextBlock Name="FolderName" VerticalAlignment="Center" Text="默认工作区 · 只读" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="#355693"/>
+       <Button DockPanel.Dock="Right" Name="ClearFolder" Content="清除" Background="White" Padding="8,4" Margin="5,0,0,0" ToolTip="取消选择，不删除文件"/>
+       <Button DockPanel.Dock="Right" Name="OpenWorkspace" Content="打开" Background="White" Padding="8,4" Margin="5,0,0,0" ToolTip="在资源管理器里核对文件"/>
+       <Button DockPanel.Dock="Right" Name="PickFolder" Content="选目录" Background="#345FD2" Foreground="White" Padding="9,4"/>
+       <TextBlock VerticalAlignment="Center" Text="读写工作区" Foreground="#284A91" FontWeight="SemiBold" FontSize="13"/>
       </DockPanel>
-      <CheckBox Name="AllowWrite" IsEnabled="False" Content="仅下一次允许工作区写入" Margin="2,8,0,0" Foreground="#95442D"/>
+      <TextBlock Name="FolderName" Margin="1,6,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="#355693"/>
      </StackPanel>
     </Border>
     <CheckBox Name="DshLogin" Content="使用 DSH 已保存的凭据" Visibility="Collapsed" IsChecked="False"
@@ -235,7 +236,7 @@
      <Button DockPanel.Dock="Right" Name="ApplyDsh" Content="应用" Margin="6,0,0,0" Padding="10,6"/>
      <TextBox Name="DshPath" MaxLength="1024" Padding="7,5" FontSize="13" BorderBrush="#D2DFF8" VerticalContentAlignment="Center" ToolTip="可以粘贴资源管理器「复制文件地址」得到的带引号路径，按回车应用。"/>
     </DockPanel>
-    <Button Name="CheckAccount" Content="实测 DSH 桌面登录 · 发送一次 OK" Background="#E1F5F2" Foreground="#176758"/>
+    <Button Name="CheckAccount" Content="实测 DSH 读写 · 临时文件" Background="#E1F5F2" Foreground="#176758"/>
     </StackPanel>
     <StackPanel Name="PageDiary" Visibility="Collapsed">
     <TextBlock FontWeight="SemiBold" FontSize="14" Text="我的小本子" Margin="0,12,0,6"/>

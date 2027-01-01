@@ -65,10 +65,10 @@ internal sealed partial class Chat {
         foreach(string id in new[]{"Home","Connect","Usage","Diary","Update"}){
             string chosen=id;Click("Go"+chosen,()=>Page(chosen));
         }
-        Click("PickFolder",PickWorkspace);Click("ClearFolder",ResetFolder);
+        Click("PickFolder",()=>PickWorkspace());
+        Click("ClearFolder",()=>{if(!Busy)ResetFolder();});
+        Click("OpenWorkspace",OpenWorkspace);
         Click("Watch",WatchArea);Click("CheckAccount",AccountTest);
-        Get<CheckBox>("AllowWrite").Checked+=delegate{Get<TextBlock>("Status").Text="DSH · 待确认写入";};
-        Get<CheckBox>("AllowWrite").Unchecked+=delegate{if(mode==2)Get<TextBlock>("Status").Text="DSH · 只读任务";};
         IsVisibleChanged+=delegate{if(!IsVisible)EndWatch();};
     }
     void Page(string selected){
@@ -82,34 +82,55 @@ internal sealed partial class Chat {
         if(selected!="Connect")secret.Clear();
     }
     void ResetFolder(){
-        folder=null;var allow=Get<CheckBox>("AllowWrite");allow.IsChecked=false;allow.IsEnabled=false;
-        var name=Get<TextBlock>("FolderName");name.Text="默认工作区 · 只读";name.ToolTip=null;
+        folder=null;DropPlan();WorkspaceState();
     }
-    void PickWorkspace(){
-        if(Busy||mode!=2)return;
-        using(var picker=new Forms.FolderBrowserDialog{Description="选择可信的本地项目目录。请先备份重要文件。"}){
-            if(picker.ShowDialog(new DialogOwner(this))!=Forms.DialogResult.OK)return;
-            ResetFolder();DropPlan();
+    internal void SelectWorkspace(string path){
+        if(Busy||mode!=2)throw new InvalidOperationException();
+        folder=Dsh.Workspace(path);DropPlan();WorkspaceState();
+    }
+    void WorkspaceState(){
+        if(mode!=2)return;
+        bool ready=folder!=null;
+        var name=Get<TextBlock>("FolderName");
+        name.Text=ready?folder:"先选一个可信的工作文件夹";name.ToolTip=folder;
+        Get<Button>("PickFolder").Content=ready?"换目录":"选目录";
+        Get<Button>("PickFolder").IsEnabled=!Busy;
+        Get<Button>("ClearFolder").IsEnabled=ready&&!Busy;
+        Get<Button>("OpenWorkspace").IsEnabled=ready;
+        Get<CheckBox>("DshLogin").IsEnabled=!Busy;
+        Get<TextBlock>("Status").Text=!ready?"DSH · 待选目录":Busy?"DSH · 正在执行":"DSH · 工作区读写";
+        Get<TextBlock>("Hint").Text=ready?"例如：把 notes.txt 整理成待办清单":"输入文件任务，发送时选择目录";
+    }
+    void OpenWorkspace(){
+        if(folder==null)return;
+        try{
+            var path=Dsh.Workspace(folder);
+            using(var p=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path){UseShellExecute=true})){}
+        }catch{Note("打不开工作目录，请检查路径或重新选择。");}
+    }
+    bool PickWorkspace(){
+        if(Busy||mode!=2)return false;
+        using(var picker=new Forms.FolderBrowserDialog{Description="选择 DSH 可读写的本地工作目录。请先备份重要文件。",SelectedPath=folder??""}){
+            if(picker.ShowDialog(new DialogOwner(this))!=Forms.DialogResult.OK)return false;
             try{
-                folder=Dsh.Workspace(picker.SelectedPath);
-                var name=Get<TextBlock>("FolderName");name.Text=folder;name.ToolTip=folder;
-                Get<CheckBox>("AllowWrite").IsEnabled=true;
+                SelectWorkspace(picker.SelectedPath);return true;
             }catch(ApplicationException e){Note(e.Message);}catch{Note("无法使用这个目录。");}
+            return false;
         }
     }
     async void AccountTest(){
         if(Busy||writing||taking)return;
         var cli=Dsh.Find();
         if(cli==null||cli.Unavailable!=null){CliState();return;}
-        if(MessageBox.Show(this,"使用 DSH 已保存的凭据，发送一次只读测试（含昵称，不含历史、文件附件或截图）。可能计费。请确认程序可信：\n"+cli.Label,"验证任务通路",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        if(MessageBox.Show(this,"用 DSH 已保存的凭据运行一次工作区读写测试，可能计费。米泡会在独立临时目录放入测试文本，让 DSH 读取、改写和新建文件，再检查结果。不会选用你的项目目录。DSH 可能执行命令，并非系统沙箱。\n\n"+cli.Label,"实测 DSH 读写",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         int id=++scanId;
-        var state=Get<TextBlock>("Cli");state.Text="等待 DSH 模型回答…";
+        var state=Get<TextBlock>("Cli");state.Text="正在用独立临时文件测试读取、修改和新建…";
         var c=cancel=new CancellationTokenSource();
         string result;bool ok=false;
         try{
-            string a=await cli.Run("不要使用工具，只回复 OK",c.Token,true);
-            ok=String.Equals(a.Trim(),"OK",StringComparison.OrdinalIgnoreCase);
-            result=ok?"✓ DSH 只读测试返回 OK · 任务时请勾选已保存凭据":"DSH 有输出，但不是预期的 OK，未确认。";
+            await cli.TestReadWrite(c.Token);
+            ok=true;
+            result="✓ 已核对 DSH 读取、修改和新建的文件内容。任务时请勾选已保存凭据。";
         }catch(ApplicationException e){result=e.Message;}
         catch(Exception){result="任务未完成，请核对 DSH 入口与当前模型。";}
         finally{cancel=null;c.Dispose();}

@@ -137,7 +137,7 @@ internal static class Checks {
             Dsh.Failure(1,"MISSING_CREDENTIAL sample",true).Contains("DSH_HOME")&&
             !Dsh.Failure(1,"MISSING_CREDENTIAL sample",true).Contains("sample")&&
             Dsh.Failure(1,"unknown option --patch",true).Contains("更新 DSH"),"DSH auth recovery");
-        Expect(Dsh.Failure(1,"permissionPresets").Contains("只读")&&Dsh.Args.Contains("--permission-mode read-only"),"no privilege fallback");
+        Expect(Dsh.Failure(1,"permissionPresets").Contains("读写")&&Dsh.Args.Contains("--permission-mode workspace-write"),"workspace permission");
         Expect(Dsh.Resolve("DSH_PATH<path>")==null&&Dsh.Resolve(@"C:\untrusted\helper.bat")==null,"unknown launcher");
         var temp=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"mipao-test-"+Guid.NewGuid().ToString("N"))).FullName;
         var exe=Path.Combine(temp,"dsh.exe");var shim=Path.Combine(temp,"dsh.cmd");
@@ -170,18 +170,24 @@ internal static class Checks {
                 Expect(d!=null&&d.Electron&&d.Unavailable==null&&d.Exe==exe&&d.Script==script,"Electron resolution");
                 var info=d.StartInfo(dir,false);
                 Expect(info.FileName==exe&&!info.UseShellExecute&&info.RedirectStandardInput&&info.CreateNoWindow,"direct process");
-                Expect(info.Arguments=="--expose-internals \""+script+"\" --profile headless --permission-mode read-only -","official Electron syntax");
-                Expect(info.EnvironmentVariables["ELECTRON_RUN_AS_NODE"]=="1"&&info.EnvironmentVariables["DSH_PERMISSION_MODE"]=="read-only","child mode");
+                Expect(info.Arguments=="--expose-internals \""+script+"\" --profile headless --permission-mode workspace-write -","official Electron syntax");
+                Expect(info.EnvironmentVariables["ELECTRON_RUN_AS_NODE"]=="1"&&info.EnvironmentVariables["DSH_PERMISSION_MODE"]=="workspace-write","child mode");
                 var probe=d.StartInfo(dir,true);
                 Expect(probe.Arguments.EndsWith(" --profile headless --help")&&probe.EnvironmentVariables["DEEPSEEK_API_KEY"]==null,"offline probe");
             }
             var fromDisk=Dsh.ReadChoice(profile);
             Expect(fromDisk.Unavailable==null&&fromDisk.Electron,"reopen saved EXE");
-            var write=fromDisk.StartInfo(dir,false,null,true);
+            var write=fromDisk.StartInfo(dir,false);
             Expect(write.WorkingDirectory==dir&&write.Arguments.EndsWith(" --permission-mode workspace-write -")&&write.EnvironmentVariables["DSH_PERMISSION_MODE"]=="workspace-write","opt in workspace write");
             bool refusedRoot=false;
-            try{fromDisk.StartInfo(Path.GetPathRoot(dir),false,null,true);}catch(ApplicationException){refusedRoot=true;}
-            Expect(refusedRoot&&!fromDisk.StartInfo(dir,false).Arguments.Contains("workspace-write"),"reject root and preserve read default");
+            try{fromDisk.StartInfo(Path.GetPathRoot(dir),false);}catch(ApplicationException){refusedRoot=true;}
+            bool refusedMissing=false;
+            try{fromDisk.StartInfo(null,false);}catch(ApplicationException){refusedMissing=true;}
+            Expect(refusedRoot&&refusedMissing,"no root or implicit workspace");
+            var testFile=Path.Combine(dir,"probe.txt");
+            File.WriteAllText(testFile,"receipt-OK\n");
+            Expect(Dsh.MatchesProbe(testFile,"receipt-OK")&&!Dsh.MatchesProbe(testFile,"receipt"),"verify actual file");
+            File.Delete(testFile);
             string overlay=null;
             try{
                 using(var login=new Dsh.LoginPatch(dir)){
@@ -191,7 +197,7 @@ internal static class Checks {
                         Expect(read.ReadToEnd()=="- id: credentials\n  disabled: false\n- id: authorization\n  disabled: false\n- id: deepseek-account\n  disabled: false\n","only auth flags");
                     }
                     var enabled=fromDisk.StartInfo(dir,false,login);
-                    Expect(enabled.Arguments=="--expose-internals \""+script+"\" --profile headless --patch \""+overlay+"\" --permission-mode read-only -","scoped DSH auth");
+                    Expect(enabled.Arguments=="--expose-internals \""+script+"\" --profile headless --patch \""+overlay+"\" --permission-mode workspace-write -","scoped DSH auth");
                     Expect(!fromDisk.StartInfo(dir,true,login).Arguments.Contains("--patch"),"probe never opts in");
                     Expect(!fromDisk.StartInfo(dir,false).Arguments.Contains("--patch"),"no implicit opt in");
                     throw new OperationCanceledException();
@@ -484,7 +490,13 @@ internal static class Checks {
         press("Online");Expect(((Button)root.FindName("Watch")).Visibility==Visibility.Visible,"online watch control");
         Expect(auth.Visibility==Visibility.Collapsed&&auth.IsChecked==false,"auth hidden by default");
         press("Agent");Expect(auth.Visibility==Visibility.Visible&&auth.IsChecked==false,"explicit opt in");
-        Expect(!((CheckBox)root.FindName("AllowWrite")).IsEnabled&&((Button)root.FindName("Watch")).Visibility==Visibility.Collapsed,"no write before folder");
+        var openFolder=(Button)root.FindName("OpenWorkspace");
+        Expect(root.FindName("AllowWrite")==null&&!openFolder.IsEnabled&&((Button)root.FindName("Watch")).Visibility==Visibility.Collapsed,"no write before folder");
+        chat.SelectWorkspace(Path.GetTempPath());
+        Expect(openFolder.IsEnabled&&((TextBlock)root.FindName("Status")).Text.Contains("读写"),"select makes workspace writable");
+        press("Offline");press("Agent");
+        Expect(openFolder.IsEnabled&&((TextBlock)root.FindName("FolderName")).Text==Dsh.Workspace(Path.GetTempPath()),"keep workspace for this session");
+        press("ClearFolder");Expect(!openFolder.IsEnabled,"clear workspace");
         auth.IsChecked=true;
         input.Text="关闭微信";press("Send");
         Expect(!chat.Busy&&desk.Visibility==Visibility.Visible&&((TextBlock)root.FindName("DeskText")).Text.Contains("主窗口"),"local first in DSH");
