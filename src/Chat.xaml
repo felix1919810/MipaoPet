@@ -40,7 +40,8 @@
       <TextBlock Name="Nickname" MaxWidth="175" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontWeight="Bold" FontSize="18"/>
       <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
        <Ellipse Width="7" Height="7" Fill="#34C7A1" Name="Lamp"/>
-       <TextBlock Name="Status" Foreground="#50688D" FontSize="12" Margin="6,0,0,0" Text="离线陪伴"/>
+       <TextBlock Name="Status" Foreground="#50688D" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center" Text="离线陪伴"/>
+       <Button Name="UsageQuick" Visibility="Collapsed" Margin="6,0,0,0" Padding="6,2" FontSize="11" ToolTip="查看米泡用量并向 DeepSeek 查询余额"/>
       </StackPanel>
      </StackPanel>
     </StackPanel>
@@ -139,6 +140,7 @@
    <UniformGrid DockPanel.Dock="Top" Rows="1" Margin="0,0,0,10">
     <Button Name="GoHome" Content="陪伴" Margin="2,0"/>
     <Button Name="GoConnect" Content="连接" Margin="2,0"/>
+    <Button Name="GoUsage" Content="用量" ToolTip="查看估算消费并向 DeepSeek 查询账户余额" Margin="2,0"/>
     <Button Name="GoDiary" Content="记忆" Margin="2,0"/>
     <Button Name="GoUpdate" Content="更新" Margin="2,0"/>
    </UniformGrid>
@@ -146,6 +148,39 @@
    <Border Background="White" CornerRadius="16" Padding="12,8">
    <ScrollViewer Name="PrefScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
    <StackPanel Margin="0,0,4,8">
+    <StackPanel Name="PageUsage" Visibility="Collapsed">
+     <Border Background="#ECF2FF" CornerRadius="16" Padding="13,10" Margin="0,4,0,9">
+      <StackPanel>
+       <DockPanel>
+        <Border Name="RateBadge" DockPanel.Dock="Right" CornerRadius="11" Padding="8,3">
+         <TextBlock Name="RateName" FontWeight="SemiBold" FontSize="12"/>
+        </Border>
+        <TextBlock Text="米泡累计消费 · 估算" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+       </DockPanel>
+       <TextBlock Name="UsageTotal" FontSize="25" Foreground="#224FBE" FontWeight="Bold" Margin="0,2"/>
+       <TextBlock Name="UsageDaily" FontSize="13" Foreground="#284B83"/>
+       <TextBlock Name="UsageDetail" Foreground="#516588" LineHeight="18" Margin="0,5,0,0"/>
+      </StackPanel>
+     </Border>
+     <Border Background="#ECFAF7" CornerRadius="16" Padding="13,9" Margin="0,0,0,10">
+      <StackPanel>
+       <DockPanel>
+        <Button Name="RefreshBalance" DockPanel.Dock="Right" Content="刷新余额" Background="White" Foreground="#12695C" FontSize="12" Padding="9,5"/>
+        <TextBlock Text="DeepSeek 账户余额" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
+       </DockPanel>
+       <TextBlock Name="BalanceValue" Foreground="#11685E" LineHeight="21" FontSize="14"/>
+       <TextBlock Name="BalanceStamp" Foreground="#436F70" FontSize="11" Margin="0,3,0,0"/>
+      </StackPanel>
+     </Border>
+     <DockPanel Margin="3,0">
+      <TextBlock Name="RateTime" DockPanel.Dock="Right" Foreground="#516588" FontSize="11" VerticalAlignment="Center"/>
+      <TextBlock Text="Flash · 元 / 百万 tokens" FontWeight="SemiBold" FontSize="13"/>
+     </DockPanel>
+     <TextBlock Name="RatePrices" Margin="3,5" FontSize="12" Foreground="#244987"/>
+     <TextBlock Name="RateRules" Margin="3,0" LineHeight="18" Foreground="#516588"/>
+     <TextBlock Margin="3,8,3,2" Foreground="#516588" LineHeight="18" Text="按北京时间和内置价表估算人民币费用，仅统计本机当前密钥自 v1.8 起收到的用量。含聊天、截图、陪看、主动问候、重试和连接测试，不含 DSH 和其他应用。以官方账单为准。"/>
+     <Button Name="PriceSource" Content="查看 DeepSeek 官方价格" Padding="8,6" Margin="2,6,2,5" ToolTip="用浏览器打开官方文档，不携带密钥"/>
+    </StackPanel>
     <StackPanel Name="PageUpdate" Visibility="Collapsed">
     <TextBlock FontSize="16" FontWeight="Bold" Text="版本与下载" Margin="0,6,0,0"/>
     <Border Background="#DCEAFF" Padding="10" CornerRadius="12" Margin="0,10,0,0">

@@ -62,7 +62,7 @@ internal sealed partial class Chat {
     string folder;
     CancellationTokenSource viewing;
     void FeatureControls(){
-        foreach(string id in new[]{"Home","Connect","Diary","Update"}){
+        foreach(string id in new[]{"Home","Connect","Usage","Diary","Update"}){
             string chosen=id;Click("Go"+chosen,()=>Page(chosen));
         }
         Click("PickFolder",PickWorkspace);Click("ClearFolder",ResetFolder);
@@ -72,7 +72,7 @@ internal sealed partial class Chat {
         IsVisibleChanged+=delegate{if(!IsVisible)EndWatch();};
     }
     void Page(string selected){
-        foreach(string id in new[]{"Home","Connect","Diary","Update"}){
+        foreach(string id in new[]{"Home","Connect","Usage","Diary","Update"}){
             bool on=id==selected;
             Visible("Page"+id,on);
             var b=Get<Button>("Go"+id);b.Background=ColorOf(on?"#4168E6":"#E6EEFF");b.Foreground=on?Brushes.White:ColorOf("#345798");

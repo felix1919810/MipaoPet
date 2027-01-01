@@ -76,7 +76,7 @@ internal sealed partial class Chat : Window {
         Get<TextBox>("NameInput").PreviewKeyDown+=(s,e)=>{
             if(e.Key==Key.Enter){e.Handled=true;Rename(Get<TextBox>("NameInput").Text.Trim());}
         };
-        DeskControls();CompanionControls();FeatureControls();RefreshName();Switch(0);Welcome();
+        DeskControls();CompanionControls();FeatureControls();BillingControls();RefreshName();Switch(0);Welcome();
     }
     void RefreshName(){
         Title=Nick.Current+" · 聊天";
@@ -238,6 +238,7 @@ internal sealed partial class Chat : Window {
             var b=Get<Button>(names[i]);b.Background=ColorOf(i==m?"#345FD2":"#00FFFFFF");b.Foreground=i==m?Brushes.White:ColorOf("#345798");
         }
         Get<TextBlock>("Status").Text=new[]{"离线陪伴","在线 · DeepSeek","DSH · 只读任务"}[m];
+        Visible("UsageQuick",m==1);if(m==1)DrawUsage();
         Get<TextBlock>("Hint").Text=new[]{"想和"+Nick.Current+"说点什么？","发给 DeepSeek，Shift + Enter 换行","本机指令，或交给 DSH 的只读任务"}[m];
         Get<System.Windows.Shapes.Ellipse>("Lamp").Fill=ColorOf(m==0?"#859ABD":m==1?"#30BFA0":"#EBA445");
         if(m==1&&!Home.Valid(Home.Key()))Add("在线聊天需要 API Key，点右上角齿轮就能设置哦。",false);
@@ -258,7 +259,7 @@ internal sealed partial class Chat : Window {
     }
     internal void Reply(string s){Add(s,false);pet.Speak(s);if(Busy)pet.Silence();}
     void Scene(string s){Add(s,false);pet.Say(s);}
-    internal void Stop(){EndWatch();CancelPrompt();if(cancel!=null)cancel.Cancel();}
+    internal void Stop(){billClock.Stop();CloseBalance();EndWatch();CancelPrompt();if(cancel!=null)cancel.Cancel();}
     void Clean(){
         if(Busy){Reply("请先停止当前请求再清理哦。");return;}
         EndWatch();

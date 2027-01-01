@@ -319,7 +319,46 @@ internal static class Checks {
         catch(CryptographicException){failed=true;}
         Expect(failed,"reject forged release metadata");
     }
+    static async Task BillingTests(){
+        var day=new DateTime(2027,1,4);
+        foreach(int min in new[]{539,540,719,720,839,840,1079,1080}){
+            bool high=min==540||min==719||min==840||min==1079;
+            var rate=new Tariff(day.AddMinutes(min));
+            Expect(rate.Peak==high&&rate.Charge(100,900,50)==(high?.002204m:.001102m),"flash tariff "+min);
+        }
+        Expect(!new Tariff(new DateTime(2027,1,1,10,0,0)).Peak&&!new Tariff(day.AddDays(5).AddHours(11)).Peak,"holiday/weekend");
+        var time=new DateTimeOffset(2027,1,4,1,0,0,TimeSpan.Zero);
+        Expect(Tariff.Beijing(time).Hour==9,"China clock");
+        var path=Path.Combine(Path.GetTempPath(),"mipao-usage-"+Guid.NewGuid().ToString("N")+".bin");
+        try{
+            var book=new UsageBook(path);
+            var id=UsageBook.Group("first");
+            int responses=0;
+            var envelope=new JavaScriptSerializer().Serialize(new {model="deepseek-flash",created=time.ToUnixTimeSeconds(),
+                usage=new {prompt_tokens=1000,prompt_cache_hit_tokens=100,prompt_cache_miss_tokens=900,completion_tokens=50,total_tokens=1050},
+                choices=new[]{new {finish_reason="stop",message=new {content="ok"}}}});
+            var text=await Brain.Complete(Brain.Payload(new Round[0],"check",null),true,CancellationToken.None,
+                (s,t)=>book.Meter(id,()=>Task.FromResult(++responses==1?envelope.Replace("\"ok\"","\" \""):envelope)));
+            Expect(text=="ok"&&responses==2&&!book.Unsaved,"meter retry");
+            book.Record(id,envelope.Replace("\"prompt_cache_miss_tokens\":900","\"prompt_cache_miss_tokens\":800"),time);
+            book.Record(id,"{}",time);
+            book=new UsageBook(path);
+            var summary=book.Get(id);
+            Expect(!book.Unreadable&&summary.Total==.004408m&&summary.Calls==2&&summary.Missing==2&&summary.Tokens==2100,"persist and ignore malformed usage");
+            Expect(book.Get(UsageBook.Group("second")).Total==0,"key isolation");
+            summary.Add(day.AddDays(1),1,.01m,"test");
+            Expect(summary.Today==.01m&&summary.Month==.014408m,"day rollover");
+            summary.Add(day.AddMonths(1),1,.02m,"test");
+            Expect(summary.Total==.034408m&&summary.Month==.02m,"month rollover");
+            File.WriteAllText(path,"damaged");
+            book=new UsageBook(path);book.Record(id,envelope,time);
+            Expect(book.Unreadable&&File.ReadAllText(path)=="damaged","do not overwrite unreadable usage");
+        }finally{File.Delete(path);}
+        var balance=AccountBalance.Read("{\"is_available\":true,\"balance_infos\":[{\"currency\":\"CNY\",\"total_balance\":\"12.30\",\"granted_balance\":\"2.30\",\"topped_up_balance\":\"10.00\"},{\"currency\":\"USD\",\"total_balance\":\"0.01\",\"granted_balance\":\"0\",\"topped_up_balance\":\"0.01\"}]}");
+        Expect(balance.Contains("CNY  12.30")&&balance.Contains("USD  0.01")&&balance.Contains("赠送 2.30"),"balance currencies");
+    }
     static async Task Dialog(){
+        await BillingTests();
         await UpdateTests();
         var serializer=new JavaScriptSerializer();
         const string spoken="泡泡说：\"星贝湾\"\n第 2 行";
@@ -430,7 +469,9 @@ internal static class Checks {
         var auth=(CheckBox)root.FindName("DshLogin");
         Expect(root.FindName("ImportZip") is Button&&root.FindName("CheckAccount") is Button,"update and dsh tests");
         press("GoUpdate");Expect(((FrameworkElement)root.FindName("PageUpdate")).Visibility==Visibility.Visible&&((FrameworkElement)root.FindName("PageConnect")).Visibility==Visibility.Collapsed,"update tab");
-        press("GoConnect");Expect(((FrameworkElement)root.FindName("PageConnect")).Visibility==Visibility.Visible,"connect tab");press("GoHome");
+        press("GoConnect");Expect(((FrameworkElement)root.FindName("PageConnect")).Visibility==Visibility.Visible,"connect tab");
+        press("GoUsage");Expect(((FrameworkElement)root.FindName("PageUsage")).Visibility==Visibility.Visible&&root.FindName("RefreshBalance") is Button&&((FrameworkElement)root.FindName("PageConnect")).Visibility==Visibility.Collapsed,"usage tab");
+        press("GoHome");
         var a1=new byte[180];var b1=new byte[180];b1[0]=255;
         Expect(ViewSession.Changed(null,a1)&&!ViewSession.Changed(a1,b1),"ignore tiny changes");
         for(int j=0;j<10;j++)b1[j]=125;
